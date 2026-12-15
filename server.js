@@ -64,7 +64,7 @@ async function readJson(req) {
 
 function cleanName(value) {
   if (typeof value !== "string") return "";
-  return Array.from(value.replace(/[<>\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, "").trim()).slice(0, 12).join("");
+  return Array.from(value.replace(/[<>·•‧・…⋅∙●○\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, "").trim()).slice(0, 12).join("");
 }
 
 function makeRoomCode() {
@@ -92,7 +92,7 @@ function createGame(difficulty) {
   const { lines, authors } = drawRound(difficulty);
   const startedAt = Date.now();
   return {
-    title: levels[difficulty - 1].label + " · " + lines.length + " 句",
+    title: levels[difficulty - 1].label + "（共 " + lines.length + " 句）",
     startedAt,
     deadlineAt: startedAt + ROUND_DURATION_MS,
     endedAt: null,
@@ -288,7 +288,7 @@ async function handleApi(req, res, pathname) {
   if (!route) {
     const name = cleanName(body.name);
     const difficulty = body.difficulty === undefined ? 2 : body.difficulty;
-    if (!name) return json(res, 400, { error: "请先填写你的称呼" });
+    if (!name) return json(res, 400, { error: "请先输入昵称" });
     if (!Number.isInteger(difficulty) || !levels[difficulty - 1]) return json(res, 400, { error: "请选择难度" });
     const code = makeRoomCode();
     const player = createPlayer(name);
@@ -303,8 +303,8 @@ async function handleApi(req, res, pathname) {
   if (action === "join") {
     if (room.status !== "waiting" || room.players.length !== 1) return json(res, 409, { error: "房间人数已满" });
     let name = cleanName(body.name);
-    if (!name) return json(res, 400, { error: "请先填写你的称呼" });
-    if (name === room.players[0].name) name = Array.from(name).slice(0, 9).join("") + "·二";
+    if (!name) return json(res, 400, { error: "请先输入昵称" });
+    if (name === room.players[0].name) name = Array.from(name).slice(0, 9).join("") + "（2）";
     const player = createPlayer(name);
     room.game = createGame(room.difficulty);
     room.players.push(player);

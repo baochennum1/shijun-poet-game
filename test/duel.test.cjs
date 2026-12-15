@@ -74,8 +74,10 @@ test("静态服务只提供页面所需文件，答案和内部资料留在服�
     assert.equal((await fetch(url + "/" + src, { method: "HEAD" })).status, 200);
   }
   assert.doesNotMatch(page, /以人试人|属性对照已更新|不读人物提示|每个属性标签独立判定|每个标签单独判定/);
+  assert.doesNotMatch(page, /[·•‧・…⋅∙●○]|请君落笔|阅笺|见字如晤|循表识人/);
   const { guest, game } = await pair(4);
   assert.equal(game.lines.length, 14);
+  assert.doesNotMatch(game.title, /[·•‧・…⋅∙●○]/);
   assert.doesNotMatch(JSON.stringify(guest.state), /"answer"|"work"|"tier"|"token"/);
   assert.deepEqual(Object.keys(game.lines[0]).sort(), ["claimedBy", "id", "text"]);
 });
@@ -90,6 +92,7 @@ test("无效输入、同步加入、退出等待房间和身份校验", async t 
   const guest = joined.find(r => r.status === 200);
   assert.equal(guest.state.players.length, 2);
   assert.notEqual(guest.state.players[0].name, guest.state.players[1].name);
+  assert.doesNotMatch(guest.state.players[1].name, /[·•‧・…⋅∙●○]/);
   assert.equal(guest.state.difficulty, 2);
   assert.equal((await act(host, "state", { token: "invalid" })).status, 401);
   assert.equal((await act(host, "answer", { lineId: "absent" })).status, 400);

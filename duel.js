@@ -95,8 +95,8 @@
 
   function updateSummary() {
     const [familiar, medium, rare] = DUEL_LEVELS[difficulty - 1].mix;
-    els.summary.textContent = "熟悉 " + familiar + " 句 · 进阶 " + medium + " 句" +
-      (rare ? " · 较冷门 " + rare + " 句" : "");
+    els.summary.textContent = "常见 " + familiar + " 句，进阶 " + medium + " 句" +
+      (rare ? "，较冷门 " + rare + " 句" : "");
   }
 
   DUEL_LEVELS.forEach((level, index) => {
@@ -113,7 +113,7 @@
     const label = document.createElement("b");
     label.textContent = level.label;
     const detail = document.createElement("span");
-    detail.textContent = level.count + "句 · " + level.authors + "人";
+    detail.textContent = level.count + " 句，" + level.authors + " 位作者";
     item.append(input, label, detail);
     els.choices.append(item);
   });
@@ -136,14 +136,14 @@
     els.waiting.hidden = false;
     els.waitingRoomCode.textContent = session.code;
     const level = DUEL_LEVELS[(roomState?.difficulty ?? difficulty) - 1];
-    els.waitingTitle.textContent = roomState ? level.label + " · " + level.count + " 句 · " + level.authors + " 人" : "正在返回房间";
+    els.waitingTitle.textContent = roomState ? level.label + "（" + level.count + " 句，" + level.authors + " 位作者）" : "正在返回房间";
     els.waitingPlayers.replaceChildren();
     const names = [selfPlayer()?.name || els.nameInput.value, "等待好友加入"];
     names.forEach((name, index) => {
       const item = document.createElement("div");
       item.className = index ? "duel-waiting-player empty" : "duel-waiting-player";
       item.innerHTML = "<span aria-hidden='true'></span><b></b><small></small>";
-      item.firstChild.textContent = index ? "？" : "我";
+      item.firstChild.textContent = index ? "友" : "我";
       item.querySelector("b").textContent = name;
       item.lastChild.textContent = index ? "好友输入房间码" : networkStatus || "已连接";
       els.waitingPlayers.append(item);
@@ -157,11 +157,12 @@
       card.className = `duel-score-card${player.id === roomState.selfPlayerId ? " self" : ""}${player.finished ? " finished" : ""}`;
       card.dataset.playerId = player.id;
       const name = document.createElement("span");
-      name.textContent = player.id === roomState.selfPlayerId ? `我 · ${player.name}` : player.name;
+      name.textContent = player.id === roomState.selfPlayerId ? `我　${player.name}` : player.name;
+      name.title = player.name;
       const score = document.createElement("b");
       score.textContent = player.score;
       const meta = document.createElement("small");
-      meta.innerHTML = `<span class="duel-player-time">${formatTime(player.elapsedMs)}</span> · ${player.finished ? "已结束" : "作答中"}`;
+      meta.innerHTML = `<span class="duel-player-time">${formatTime(player.elapsedMs)}</span> ${player.finished ? "已结束" : "答题中"}`;
       card.append(name, score, meta);
       els.scoreboard.appendChild(card);
     });
@@ -241,12 +242,12 @@
     els.closeResult.focus({ preventScroll: true });
     els.resultMark.textContent = winner ? selfWon ? "胜" : "负" : "和";
     els.resultMark.style.background = winner && !selfWon ? "var(--jade)" : "var(--vermilion)";
-    els.resultTitle.textContent = winner ? selfWon ? "你获胜了" : `${winner.name}获胜` : "本局平手";
+    els.resultTitle.textContent = winner ? selfWon ? "你获胜了" : `${winner.name}获胜` : "本局平局";
     els.resultReason.textContent = !winner
       ? "双方分数与用时完全相同。"
       : result.reason === "time"
-        ? "双方同分，以更短的作答时间决胜。"
-        : "分数更高者获胜。";
+        ? "双方同分，" + (selfWon ? "你" : "对手") + "用时更短。"
+        : (selfWon ? "你的分数更高。" : "对手的分数更高。");
     const ranked = [...roomState.players].sort((left, right) => right.score - left.score || left.elapsedMs - right.elapsedMs);
     els.finalScores.innerHTML = "";
     ranked.forEach((player, index) => {
@@ -277,7 +278,7 @@
       makeChoices();
       feedback("先选诗句，再点作者");
     }
-    if (selfPlayer().finished) feedback("已交卷，等待对手");
+    if (selfPlayer().finished) feedback("你已结束作答");
     renderScoreboard();
     renderChoices();
     updateLiveTime();
@@ -319,12 +320,12 @@
     const code = els.roomCodeInput.value.trim().toUpperCase();
     if (!name) {
       els.nameInput.focus();
-      return showLobbyHome("请先写下你的称呼");
+      return showLobbyHome("请先输入昵称");
     }
     if (join && !/^[A-Z2-9]{6}$/.test(code)) return showLobbyHome("请输入六位房间码");
     setLobbyBusy(true);
     showLobbyHome();
-    els.lobbyFeedback.textContent = join ? "正在加入房间…" : "正在创建房间…";
+    els.lobbyFeedback.textContent = join ? "正在加入房间" : "正在创建房间";
     try {
       const data = await duelPost(join ? "/api/rooms/" + code + "/join" : "/api/rooms",
         join ? { name } : { name, difficulty }, 60000);
@@ -348,14 +349,14 @@
     if (type === "answer" && !selectedLineId) return;
     const action = type === "answer" ? { lineId: selectedLineId, authorId: author.id } : {};
     pending = action;
-    feedback(author ? "判定中…" : "正在交卷…", "busy");
+    feedback(author ? "判定中" : "正在提交", "busy");
     renderChoices();
     try {
       const data = await connection.submit(type, action);
       if (pending !== action) return;
       pending = selectedLineId = null;
       if (data.error) feedback(data.error, "error");
-      else if (author) feedback((data.correct ? "答对 ＋2" : "答错 －1") + " · " + author.name, data.correct ? "" : "error");
+      else if (author) feedback((data.correct ? "答对 ＋2" : "答错 －1") + "（" + author.name + "）", data.correct ? "" : "error");
       if (data.state) applyState(data.state);
     } catch (error) {
       if (pending === action) feedback(error.message, "error");
@@ -367,7 +368,7 @@
 
   function finishDuel() {
     if (pending || selfPlayer()?.finished) return;
-    if (window.confirm("交卷后不能继续答题，确定结束作答吗？")) submit("finish");
+    if (window.confirm("确定结束作答吗？结束后就不能继续答题了。")) submit("finish");
   }
 
   function leaveWaitingRoom() {

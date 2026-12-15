@@ -126,11 +126,14 @@
     "陶渊明": { forms: ["诗", "辞赋", "散文"], styleTags: ["田园", "隐逸", "咏怀"] },
     "谢灵运": { forms: ["诗", "辞赋"], styleTags: ["山水", "玄理", "羁旅"] },
     "鲍照": { forms: ["诗", "辞赋"], styleTags: ["乐府", "边塞", "咏怀"] },
-    "庾信": { forms: ["辞赋", "诗"], styleTags: ["家国", "咏史", "羁旅"] },
+    "庾信": { forms: ["辞赋", "诗"], careerTags: ["宫廷文职", "出使北方", "滞留北方"], styleTags: ["家国", "咏史", "羁旅"] },
     "王羲之": { forms: ["书法", "散文"], styleTags: ["书札", "玄理", "山水"] },
+    "王绩": { careerTags: ["隐居退仕"] },
+    "杨炯": { styleTags: ["边塞", "豪放"] },
     "王勃": { forms: ["辞赋", "诗"], styleTags: ["骈俪", "咏怀", "羁旅"] },
     "卢照邻": { careerTags: ["王府文职", "地方官", "退隐养病"] },
-    "张若虚": { careerTags: ["地方小官", "生平资料稀少"] },
+    "张若虚": { careerTags: ["地方小官", "生平资料稀少"], styleTags: ["山水"] },
+    "韦庄": { styleTags: ["婉约"] },
     "李白": { forms: ["诗"], styleTags: ["浪漫", "山水", "乐府", "咏怀"] },
     "杜甫": { forms: ["诗"], careerTags: ["科举未第", "朝廷小官", "战乱漂泊"], styleTags: ["民生", "家国", "叙事", "沉郁"] },
     "王维": { forms: ["诗", "绘画"], careerTags: ["科举入仕", "宫廷文职", "亦官亦隐"], styleTags: ["山水", "田园", "边塞", "禅意"] },
@@ -372,11 +375,11 @@
   };
 
   const workQuantityLabels = {
-    1: "零星 · 不足10",
-    2: "较少 · 约10—49",
-    3: "中等 · 约50—199",
-    4: "较多 · 约200—999",
-    5: "浩繁 · 千篇以上"
+    1: "不足 10 篇",
+    2: "约 10 至 49 篇",
+    3: "约 50 至 199 篇",
+    4: "约 200 至 999 篇",
+    5: "1000 篇以上"
   };
 
   function getWorkQuantity(person) {
@@ -385,7 +388,7 @@
     const text = `${person.summary} ${person.clues.map((clue) => clue.text).join(" ")}`;
     if (/九千余首|两万余首|千余首|一千多首|千篇/.test(text)) return { rank: 5, label: workQuantityLabels[5] };
     if (/八百余首|三百余首|三百一十五首|百首宫词/.test(text)) return { rank: 4, label: workQuantityLabels[4] };
-    if (/仅六首|一手再加一指数完/.test(text)) return { rank: 1, label: workQuantityLabels[1] };
+    if (/仅六首|只收录了他的六首诗/.test(text)) return { rank: 1, label: workQuantityLabels[1] };
     if (/存诗不多|传世作品不多|现存作品不多/.test(text)) return { rank: 2, label: workQuantityLabels[2] };
     return { rank: 3, label: workQuantityLabels[3] };
   }
@@ -414,7 +417,7 @@
     }
 
     return {
-      text: styleTags.map((tag) => styleHintFallbacks[tag]).find(Boolean) || "诗意待寻",
+      text: styleTags.map((tag) => styleHintFallbacks[tag]).find(Boolean) || styleTags[0],
       source: "创作风格线索",
       kind: "style"
     };

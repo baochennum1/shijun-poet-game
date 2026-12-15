@@ -29,6 +29,7 @@ people.forEach((person) => {
   ids.add(person.id);
   names.add(person.name);
   const tiers = new Set(person.clues.map((clue) => clue.tier));
+  if (person.clues.some(clue => clue.text.includes(person.name))) errors.push(person.name + " 的线索含有答案");
   for (let tier = 1; tier <= 8; tier += 1) {
     if (!tiers.has(tier)) errors.push(`${person.name}: missing tier ${tier}`);
   }

@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="识君 · 看线索、比属性猜古代文人，也可以邀请好友抢答诗词。" />
-    <title>识君 · 猜古代文人</title>
+    <meta name="description" content="在识君，根据线索或人物属性猜古代文人，也能和好友抢答诗词。" />
+    <title>识君｜猜古代文人</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%23a8422f'/%3E%3Ctext x='32' y='44' text-anchor='middle' font-size='38' fill='%23f7ead9'%3E%E8%AF%86%3C/text%3E%3C/svg%3E" />
     <link rel="stylesheet" href="styles.css" />
   </head>
@@ -22,7 +22,7 @@
 
       <nav class="top-actions" aria-label="主要操作">
         <button class="text-button" id="howToButton" type="button">玩法</button>
-        <button class="text-button" id="libraryButton" type="button">文人谱</button>
+        <button class="text-button" id="libraryButton" type="button">人物库</button>
         <button class="text-button" id="backgroundButton" type="button">背景</button>
         <button class="text-button duel-nav-button" id="duelButton" type="button">双人对抗</button>
         <button class="sound-button" id="soundButton" type="button" aria-label="关闭音效" aria-pressed="true">
@@ -34,34 +34,34 @@
     <main class="page-shell">
       <section class="intro-row" aria-labelledby="pageTitle">
         <div>
-          <h1 id="pageTitle">八问之间，<em>可识故人？</em></h1>
-          <p class="intro-copy" id="introCopy">从隐约轶事到传世名篇。猜人物、看线索各自计数，由你决定何时展开卷轴。</p>
+          <h1 id="pageTitle">猜猜<em>这位文人是谁</em></h1>
+          <p class="intro-copy" id="introCopy">每局有 8 条线索，越往后越具体。猜错了可以再试，也可以看下一条。</p>
         </div>
 
         <div class="score-strip" aria-label="游戏统计">
           <div class="score-item">
-            <span>连中</span>
+            <span>连对</span>
             <strong id="streakValue">0</strong>
           </div>
           <i></i>
           <div class="score-item">
-            <span>最佳</span>
+            <span>最高连对</span>
             <strong id="bestValue">0</strong>
           </div>
           <i></i>
           <div class="score-item">
-            <span>识破</span>
-            <strong><b id="solvedValue">0</b><small> 位</small></strong>
+            <span>累计猜对</span>
+            <strong><b id="solvedValue">0</b><small> 次</small></strong>
           </div>
         </div>
       </section>
 
       <section class="round-settings" aria-label="本局设置">
         <button class="setting-button" id="modeButton" type="button">
-          <span>当前模式</span><b id="modeButtonValue">线索模式</b><em>重新选择</em>
+          <span>当前模式</span><b id="modeButtonValue">线索模式</b><em>更改</em>
         </button>
         <button class="setting-button" id="difficultyButton" type="button">
-          <span>难度上限</span><b id="difficultyButtonValue">中等</b><em>重新选择</em>
+          <span>难度上限</span><b id="difficultyButtonValue">中等</b><em>更改</em>
         </button>
       </section>
 
@@ -69,13 +69,13 @@
         <div class="clue-panel">
           <div id="clueModePanel">
             <div class="round-meta">
-              <span class="round-label">第 <b id="roundNumber">壹</b> 局</span>
-              <span class="era-badge" id="eraBadge">难度待揭</span>
+              <span class="round-label">第 <b id="roundNumber">1</b> 局</span>
+              <span class="era-badge" id="eraBadge">第 2 条线索显示难度</span>
             </div>
 
             <div class="progress-wrap">
               <div class="progress-copy">
-                <span>线索已展开</span>
+                <span>已看线索</span>
                 <strong><b id="clueCount">1</b> / 8</strong>
               </div>
               <div class="progress-track" id="progressTrack" aria-label="线索进度"></div>
@@ -87,7 +87,7 @@
               <button class="next-clue-button" id="nextClueButton" type="button">
                 <span>看下一条</span><span aria-hidden="true">＋</span>
               </button>
-              <p>阅笺 <b id="hintUseCount">0</b> 次（不计作答）</p>
+              <p>追加线索 <b id="hintUseCount">0</b> 次</p>
             </div>
             <div class="difficulty-extra" id="clueDifficultyHint" hidden>
               <button class="hint-reveal-button" id="clueHintRevealButton" type="button">显示典故提示</button>
@@ -99,45 +99,39 @@
 
           <div class="attribute-mode-intro" id="attributeModeIntro" hidden>
             <div class="round-meta">
-              <span class="round-label">第 <b id="attributeRoundNumber">壹</b> 局</span>
+              <span class="round-label">第 <b id="attributeRoundNumber">1</b> 局</span>
             </div>
-            <h2>循表识人</h2>
+            <h2>看属性猜人</h2>
           </div>
         </div>
 
         <aside class="answer-panel">
-          <div class="ink-orbit" aria-hidden="true">
-            <span>?</span>
-          </div>
-
           <div class="answer-copy">
-            <span class="aside-kicker" id="answerKicker">此人是谁</span>
-            <h2 id="answerTitle">请君落笔</h2>
-            <p id="answerDescription">可输入姓名、字号或常见别称</p>
+            <h2 id="answerTitle">输入答案</h2>
+            <p id="answerDescription">姓名、字号或常用别名都可以</p>
           </div>
 
           <form id="guessForm" autocomplete="off">
             <label for="guessInput">你的答案</label>
             <div class="input-wrap">
-              <input id="guessInput" name="guess" type="text" maxlength="20" placeholder="例如：东坡居士" aria-describedby="guessFeedback" />
+              <input id="guessInput" name="guess" type="text" maxlength="20" placeholder="例如 苏轼或东坡居士" aria-describedby="guessFeedback" />
               <datalist id="personOptions"></datalist>
-              <span class="input-brush" aria-hidden="true"></span>
             </div>
             <p class="feedback" id="guessFeedback" role="status">&nbsp;</p>
             <button class="primary-button" id="submitGuess" type="submit">
-              <span>确认作答</span>
+              <span>提交答案</span>
               <span aria-hidden="true">→</span>
             </button>
           </form>
 
           <div class="guess-history" id="guessHistoryWrap">
-            <span>作答 <b id="guessUseCount">0</b> 次</span>
+            <span>已猜 <b id="guessUseCount">0</b> 次</span>
             <div id="guessHistory"></div>
           </div>
 
-          <button class="give-up-button" id="giveUpButton" type="button">实在不知，揭晓此人</button>
+          <button class="give-up-button" id="giveUpButton" type="button">揭晓答案</button>
           <div class="finished-actions" id="finishedActions" hidden>
-            <p>本局已经结束</p>
+            <p>本局已结束</p>
             <div>
               <button class="secondary-button" id="reopenResultButton" type="button">查看答案</button>
               <button class="primary-button" id="nextRoundInlineButton" type="button"><span>开始下一局</span><span aria-hidden="true">→</span></button>
@@ -161,7 +155,7 @@
           </div>
           <div class="compare-status">
             <div class="compare-legend"><span>绿色吻合</span>，<span>金色接近</span>，<span>灰色不符</span></div>
-            <span class="era-badge" id="attributeCapBadge">难度待揭 · 0/4</span>
+            <span class="era-badge" id="attributeCapBadge">猜 4 次后显示难度（0/4）</span>
           </div>
         </div>
         <div class="compare-scroll">
@@ -176,26 +170,26 @@
 
     <dialog class="app-dialog" id="howToDialog">
       <button class="dialog-close" data-close-dialog aria-label="关闭">×</button>
-      <span class="dialog-kicker">玩法</span>
-      <h2>循迹识人</h2>
+
+      <h2>怎么玩</h2>
       <ol class="rules-list">
-        <li><b>线索模式</b><span>开局先给一条线索，猜人物和看下一条分别计数。</span></li>
-        <li><b>属性模式</b><span>不提供文字线索，每次猜题库人物后返回时期、体裁、身份等对照。</span></li>
-        <li><b>属性箭头</b><span>← 更早，→ 更晚。↑ 传世作品更多，↓ 更少。数量按估计值分档。</span></li>
-        <li><b>难度提示</b><span>展开第二条线索或完成第四次属性猜测后显示难度。中等及以上可点开典故提示。</span></li>
-        <li><b>双人对抗</b><span>先选诗句再点作者。抢答正确加 2 分并锁定诗句，答错扣 1 分。三分钟内可提前交卷，同分用时短者胜。暂离时继续计时。</span></li>
-        <li><b>字号亦可</b><span>姓名、字号、常见别称均可作答。</span></li>
+        <li><b>线索模式</b><span>根据线索猜人。每局最多看 8 条线索，猜错了可以继续猜。</span></li>
+        <li><b>属性模式</b><span>先猜一位文人，再看哪些属性和答案相符。</span></li>
+        <li><b>箭头方向</b><span>箭头指向答案。← 表示更早，→ 表示更晚，↑ 表示传世作品更多，↓ 表示更少。作品数为估计值。</span></li>
+        <li><b>难度提示</b><span>在线索模式看第 2 条线索，或在属性模式猜 4 次，就能看到人物难度。中等及以上还可以查看典故提示。</span></li>
+        <li><b>双人对抗</b><span>先选诗句，再选作者。先答对的人得 2 分，答错扣 1 分。每局 3 分钟，可提前结束。同分时用时短的获胜。暂离期间继续计时。</span></li>
+        <li><b>怎么输入</b><span>可以输入姓名、字号或常用别名。属性模式也可以从列表中选择。</span></li>
       </ol>
       <button class="dialog-primary" data-close-dialog>知道了</button>
     </dialog>
 
     <dialog class="app-dialog library-dialog" id="libraryDialog">
       <button class="dialog-close" data-close-dialog aria-label="关闭">×</button>
-      <span class="dialog-kicker">文人谱</span>
-      <h2>已收录人物</h2>
-      <p class="dialog-intro" id="libraryIntro">每位人物均备有多于八条线索；每局按难度分层随机抽取。</p>
+      <span class="dialog-kicker">人物库</span>
+      <h2>查找文人</h2>
+      <p class="dialog-intro" id="libraryIntro">每局随机抽取 8 条线索。</p>
       <label class="library-search">
-        <span>检索人物</span>
+        <span>查找人物</span>
         <input id="librarySearch" type="search" placeholder="搜索姓名、字号或朝代" autocomplete="off" />
       </label>
       <div class="library-grid" id="libraryGrid"></div>
@@ -204,26 +198,26 @@
     <dialog class="app-dialog source-dialog" id="sourceDialog">
       <button class="dialog-close" data-close-dialog aria-label="关闭">×</button>
       <span class="dialog-kicker">资料说明</span>
-      <h2>提示如何写成</h2>
-      <p>人物生平、字号、作品等基础事实参考权威馆藏说明、古籍原文及公开百科资料。提示经过重新组织，并非照抄原文；有争议的传说会明确写作“相传”。</p>
-      <p>揭晓人物后可以查看出处。双人诗词参考了<a href="https://github.com/chinese-poetry/chinese-poetry" target="_blank" rel="noopener">中华古诗词数据库</a>和<a href="https://github.com/aopao/chinese-gushiwen" target="_blank" rel="noopener">中华古诗文数据库</a>。难度根据选本收录情况和名句熟悉度估算。</p>
-      <button class="dialog-primary" data-close-dialog>返回雅集</button>
+      <h2>线索和诗词的来源</h2>
+      <p>人物线索根据古籍、馆藏说明和百科资料整理。揭晓答案后可以查看出处。</p>
+      <p>双人对抗的诗词选自<a href="https://github.com/chinese-poetry/chinese-poetry" target="_blank" rel="noopener">中华古诗词数据库</a>和<a href="https://github.com/aopao/chinese-gushiwen" target="_blank" rel="noopener">中华古诗文数据库</a>。难度根据诗词的常见程度估算。</p>
+      <button class="dialog-primary" data-close-dialog>返回游戏</button>
     </dialog>
 
     <dialog class="app-dialog background-dialog" id="backgroundDialog">
       <button class="dialog-close" data-close-dialog aria-label="关闭">×</button>
-      <span class="dialog-kicker">换一方天地</span>
-      <h2>选择页面背景</h2>
-      <p class="dialog-intro">选择会保存在本机；背景只改变氛围，不影响题目。</p>
+
+      <h2>选择背景</h2>
+      <p class="dialog-intro">背景设置会保存在这台设备上。</p>
       <div class="background-options" id="backgroundOptions">
         <button class="background-option" type="button" data-background="paper">
-          <span class="background-preview paper-preview"></span><b>素宣纸</b><small>清淡、专注</small>
+          <span class="background-preview paper-preview"></span><b>宣纸</b>
         </button>
         <button class="background-option" type="button" data-background="ink">
-          <span class="background-preview ink-preview"></span><b>水墨远山</b><small>淡墨与江雾</small>
+          <span class="background-preview ink-preview"></span><b>水墨远山</b>
         </button>
         <button class="background-option" type="button" data-background="bluegreen">
-          <span class="background-preview bluegreen-preview"></span><b>青绿山水</b><small>石青石绿与晨光</small>
+          <span class="background-preview bluegreen-preview"></span><b>青绿山水</b>
         </button>
       </div>
     </dialog>
@@ -232,14 +226,14 @@
       <button class="dialog-close" data-close-dialog aria-label="关闭">×</button>
       <div id="duelLobbyHome">
         <span class="dialog-kicker">双人对抗</span>
-        <h2>诗句归谁</h2>
-        <p class="dialog-intro">三分钟抢答，答对 ＋2，答错 －1。同分比用时。</p>
+        <h2>诗词抢答</h2>
+        <p class="dialog-intro">每局 3 分钟，答对加 2 分，答错扣 1 分。同分时用时短的获胜。</p>
         <label class="duel-name-field">
-          <span>你的称呼</span>
-          <input id="duelNameInput" type="text" maxlength="12" autocomplete="nickname" placeholder="例如：青山客" />
+          <span>你的昵称</span>
+          <input id="duelNameInput" type="text" maxlength="12" autocomplete="nickname" placeholder="输入昵称" />
         </label>
         <fieldset class="duel-levels" id="duelLevels">
-          <legend>房主选难度，好友加入时跟随</legend>
+          <legend>由房主选择难度</legend>
           <div id="duelLevelOptions"></div>
           <p id="duelLevelSummary" aria-live="polite"></p>
         </fieldset>
@@ -255,27 +249,27 @@
       </div>
 
       <div class="duel-waiting" id="duelWaiting" hidden>
-        <span class="dialog-kicker">等待知音</span>
-        <h2 id="waitingTitle">房间已备好</h2>
+        <span class="dialog-kicker">双人对抗</span>
+        <h2 id="waitingTitle">房间已创建</h2>
         <p>把房间码发给好友，对方加入后自动开局。</p>
         <button class="duel-room-code" id="duelRoomCode" type="button" aria-label="复制房间码">——</button>
         <small id="duelCopyNote">点击房间码即可复制</small>
         <div class="duel-waiting-players" id="duelWaitingPlayers"></div>
-        <button class="give-up-button" id="leaveWaitingRoomButton" type="button">退出这个房间</button>
+        <button class="give-up-button" id="leaveWaitingRoomButton" type="button">退出房间</button>
       </div>
     </dialog>
 
     <dialog class="duel-game-dialog" id="duelGameDialog">
       <header class="duel-game-header">
         <div>
-          <span class="dialog-kicker">双人对抗 · <b id="duelGameRoomCode">——</b> <span id="duelConnectionStatus" role="status"></span></span>
-          <h2 id="duelSetTitle">诗句归谁</h2>
+          <span class="dialog-kicker">房间码 <b id="duelGameRoomCode"></b> <span id="duelConnectionStatus" role="status"></span></span>
+          <h2 id="duelSetTitle">诗词抢答</h2>
         </div>
         <div class="duel-clock" aria-label="剩余时间"><span>剩余</span><b id="duelClockValue">03:00</b></div>
       </header>
 
       <div class="duel-scoreboard" id="duelScoreboard"></div>
-      <p class="duel-instruction">先选诗句，再点作者。答对 <b>＋2</b>，答错 <b>－1</b>，抢先答对即锁定。</p>
+      <p class="duel-instruction">先选诗句，再点作者。答对 <b>＋2</b>，答错 <b>－1</b>，每句只有第一个答对的人得分。</p>
 
       <div class="duel-arena">
         <section class="duel-lines-panel" aria-labelledby="duelLinesTitle">
@@ -283,62 +277,63 @@
           <div class="duel-lines" id="duelLines"></div>
         </section>
         <section class="duel-authors-panel" aria-labelledby="duelAuthorsTitle">
-          <div class="duel-section-title"><span>人物</span><h3 id="duelAuthorsTitle">再选择作者</h3></div>
+          <div class="duel-section-title"><span>人物</span><h3 id="duelAuthorsTitle">选择作者</h3></div>
           <div class="duel-authors" id="duelAuthors"></div>
         </section>
       </div>
 
       <footer class="duel-game-footer">
         <p class="duel-feedback" id="duelGameFeedback" role="status">先选诗句，再点作者。</p>
-        <button class="give-up-button" id="minimizeDuel" type="button" title="暂离后计时继续，可从返回对局进入">暂离</button>
-        <button class="secondary-button" id="finishDuelButton" type="button">结束我的作答</button>
+        <button class="give-up-button" id="minimizeDuel" type="button" title="暂离时继续计时，点击“返回对局”可继续答题">暂离</button>
+        <button class="secondary-button" id="finishDuelButton" type="button">结束作答</button>
       </footer>
 
       <div class="duel-result" id="duelResult" hidden>
         <span class="result-mark" id="duelResultMark">胜</span>
-        <p class="result-overline">对局已定</p>
+        <p class="result-overline">对局结果</p>
         <h2 id="duelResultTitle">你获胜了</h2>
         <p id="duelResultReason"></p>
         <div class="duel-final-scores" id="duelFinalScores"></div>
-        <button class="primary-button" id="closeDuelResultButton" type="button"><span>返回识君</span><span aria-hidden="true">→</span></button>
+        <button class="primary-button" id="closeDuelResultButton" type="button"><span>返回游戏</span><span aria-hidden="true">→</span></button>
       </div>
     </dialog>
 
     <dialog class="app-dialog start-dialog" id="startDialog">
       <button class="dialog-close" id="difficultyClose" type="button" aria-label="关闭难度选择" hidden>×</button>
-      <span class="dialog-kicker">识君 · 猜古代文人</span>
-      <h2>选一种玩法</h2>
+      <span class="dialog-kicker">识君</span>
+      <h2>选择玩法和难度</h2>
       <div class="mode-options" id="modeOptions">
-        <button class="mode-option" type="button" data-mode="clue"><span>逐笺</span><b>线索模式</b><small>从模糊轶事到名篇名句</small></button>
-        <button class="mode-option" type="button" data-mode="attribute"><span>循表</span><b>属性模式</b><small>仅凭时期、体裁等反馈</small></button>
+        <button class="mode-option" type="button" data-mode="clue"><b>线索模式</b><small>根据生平和作品猜人</small></button>
+        <button class="mode-option" type="button" data-mode="attribute"><b>属性模式</b><small>对比朝代、作品等属性</small></button>
       </div>
-      <h3 class="setup-subtitle">人物最高难度</h3>
+      <h3 class="setup-subtitle">单人难度上限</h3>
       <div class="difficulty-options" id="difficultyOptions">
-        <button class="difficulty-option" type="button" data-difficulty="1"><span>壹</span><b>简单</b><small>课本常客</small><em></em></button>
-        <button class="difficulty-option" type="button" data-difficulty="2"><span>贰</span><b>中等</b><small>文学史名家</small><em></em></button>
-        <button class="difficulty-option" type="button" data-difficulty="3"><span>叁</span><b>困难</b><small>需要阅读积累</small><em></em></button>
-        <button class="difficulty-option" type="button" data-difficulty="4"><span>肆</span><b>非常困难</b><small>专业级题库</small><em></em></button>
+        <button class="difficulty-option" type="button" data-difficulty="1"><b>简单</b><small>课本中常见</small><em></em></button>
+        <button class="difficulty-option" type="button" data-difficulty="2"><b>中等</b><small>有知名作品</small><em></em></button>
+        <button class="difficulty-option" type="button" data-difficulty="3"><b>困难</b><small>相对少见</small><em></em></button>
+        <button class="difficulty-option" type="button" data-difficulty="4"><b>非常困难</b><small>比较冷门</small><em></em></button>
       </div>
       <div class="setup-actions">
-        <button class="dialog-primary setup-apply" id="applySetupButton" type="button">开始单人局</button>
+        <button class="dialog-primary setup-apply" id="applySetupButton" type="button">开始单人游戏</button>
         <button class="secondary-button setup-duel" id="startDuelButton" type="button">双人对抗</button>
       </div>
     </dialog>
 
     <dialog class="result-dialog" id="resultDialog">
       <div class="result-topline"></div>
-      <div class="result-mark" id="resultMark">中</div>
-      <p class="result-overline" id="resultOverline">一语中的</p>
+      <div class="result-mark" id="resultMark">对</div>
+      <p class="result-overline" id="resultOverline">猜对了</p>
       <h2 id="resultName">苏轼</h2>
-      <p class="result-alias" id="resultAlias">字子瞻 · 号东坡居士</p>
+      <p class="result-alias" id="resultAlias"></p>
+      <p class="result-meta" id="resultMeta"></p>
       <div class="result-summary" id="resultSummary"></div>
       <div class="result-stats">
-        <span><span id="resultAuxLabel">阅笺</span> <b id="usedClues">0</b> 次</span>
+        <span><span id="resultAuxLabel">追加线索</span> <b id="usedClues">0</b> 次</span>
         <i></i>
-        <span>作答 <b id="usedGuesses">1</b> 次</span>
+        <span>已猜 <b id="usedGuesses">1</b> 次</span>
       </div>
       <details class="source-details">
-        <summary>查看本题资料出处</summary>
+        <summary>查看资料来源</summary>
         <div id="resultSources"></div>
       </details>
       <div class="result-actions">

@@ -5,7 +5,6 @@
   const meta = window.LITERATI_META || {};
   const difficultyLabels = meta.difficultyLabels || { 1: "简单", 2: "中等", 3: "困难", 4: "非常困难" };
   const MAX_CLUES = 8;
-  const numerals = ["壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖", "拾"];
 
   const els = {
     gameBoard: document.querySelector("#gameBoard"),
@@ -62,6 +61,7 @@
     resultOverline: document.querySelector("#resultOverline"),
     resultName: document.querySelector("#resultName"),
     resultAlias: document.querySelector("#resultAlias"),
+    resultMeta: document.querySelector("#resultMeta"),
     resultSummary: document.querySelector("#resultSummary"),
     resultAuxLabel: document.querySelector("#resultAuxLabel"),
     usedClues: document.querySelector("#usedClues"),
@@ -82,10 +82,7 @@
     attributeHintRevealButton: document.querySelector("#attributeHintRevealButton"),
     attributeHintRevealed: document.querySelector("#attributeHintRevealed"),
     attributeDifficultyPhrase: document.querySelector("#attributeDifficultyPhrase"),
-    attributeDifficultySource: document.querySelector("#attributeDifficultySource"),
-    answerKicker: document.querySelector("#answerKicker"),
-    answerTitle: document.querySelector("#answerTitle"),
-    answerDescription: document.querySelector("#answerDescription")
+    attributeDifficultySource: document.querySelector("#attributeDifficultySource")
   };
 
   const defaultStats = { streak: 0, best: 0, solved: 0, round: 0 };
@@ -250,6 +247,17 @@
     els.solved.textContent = stats.solved;
   }
 
+  // Keep the original titles in the source data. Use parentheses for subtitles on screen.
+  function displayTitle(text) {
+    return text
+      .replace(/《(晋书|宋书|旧唐书|新唐书|宋史|新五代史|史记|典论)·([^》]+)》/g, "《$1》中的《$2》")
+      .replace(/《([^《》·]+)·([^《》]+)》/g, "《$1（$2）》");
+  }
+
+  function displayEra(person) {
+    return person.era === "三国·魏" ? "曹魏" : person.era;
+  }
+
   function updateDifficultyBadge() {
     els.eraBadge.className = "era-badge";
     els.attributeCapBadge.className = "era-badge";
@@ -266,31 +274,31 @@
     const attributeRevealed = gameMode === "attribute" && attemptCount >= 4;
 
     if (gameMode === "clue" && clueRevealed) {
-      els.eraBadge.textContent = `本题 · ${difficultyLabels[level]}`;
+      els.eraBadge.textContent = `本题难度 ${difficultyLabels[level]}`;
       els.eraBadge.classList.add(`difficulty-${level}`);
       if (level > 1) {
-        els.clueDifficultyPhrase.textContent = currentPerson.difficultyHint;
-        els.clueDifficultySource.textContent = `出处：${currentPerson.difficultyHintSource || "文学史常用线索"}`;
+        els.clueDifficultyPhrase.textContent = displayTitle(currentPerson.difficultyHint);
+        els.clueDifficultySource.textContent = "出处 " + displayTitle(currentPerson.difficultyHintSource);
         els.clueDifficultyHint.hidden = false;
         els.clueHintRevealButton.hidden = hintPhraseRevealed;
         els.clueHintRevealed.hidden = !hintPhraseRevealed;
       }
     } else {
-      els.eraBadge.textContent = "再揭一笺见难度";
+      els.eraBadge.textContent = "看第 2 条线索后显示难度";
     }
 
     if (attributeRevealed) {
-      els.attributeCapBadge.textContent = `本题 · ${difficultyLabels[level]}`;
+      els.attributeCapBadge.textContent = `本题难度 ${difficultyLabels[level]}`;
       els.attributeCapBadge.classList.add(`difficulty-${level}`);
       if (level > 1) {
-        els.attributeDifficultyPhrase.textContent = currentPerson.difficultyHint;
-        els.attributeDifficultySource.textContent = `出处：${currentPerson.difficultyHintSource || "文学史常用线索"}`;
+        els.attributeDifficultyPhrase.textContent = displayTitle(currentPerson.difficultyHint);
+        els.attributeDifficultySource.textContent = "出处 " + displayTitle(currentPerson.difficultyHintSource);
         els.attributeDifficultyHint.hidden = false;
         els.attributeHintRevealButton.hidden = hintPhraseRevealed;
         els.attributeHintRevealed.hidden = !hintPhraseRevealed;
       }
     } else {
-      els.attributeCapBadge.textContent = `难度待揭 · ${attemptCount}/4`;
+      els.attributeCapBadge.textContent = `猜 4 次后显示难度（${attemptCount}/4）`;
     }
   }
 
@@ -320,9 +328,9 @@
       card.style.animationDelay = `${Math.min(index * 35, 140)}ms`;
       const clueNumber = document.createElement("span");
       clueNumber.className = "clue-number";
-      clueNumber.textContent = numerals[index];
+      clueNumber.textContent = index + 1;
       const clueText = document.createElement("p");
-      clueText.textContent = clue.text;
+      clueText.textContent = displayTitle(clue.text);
       card.append(clueNumber, clueText);
       els.clueList.appendChild(card);
     });
@@ -330,7 +338,8 @@
     els.hintUseCount.textContent = hintUseCount;
     els.nextClueNote.hidden = false;
     els.nextClueButton.disabled = roundFinished || revealedCount >= MAX_CLUES;
-    els.nextClueButton.querySelector("span").textContent = revealedCount >= MAX_CLUES ? "八笺已尽" : "看下一条";
+    els.nextClueButton.querySelector("span").textContent = revealedCount >= MAX_CLUES ? "已看完全部线索" : "看下一条";
+    els.nextClueButton.lastElementChild.hidden = revealedCount >= MAX_CLUES;
     updateDifficultyBadge();
     buildProgress();
   }
@@ -339,7 +348,7 @@
     els.history.innerHTML = "";
     guesses.forEach((guess) => {
       const tag = document.createElement("span");
-      tag.textContent = guess;
+      tag.textContent = guess.replace(/[·•‧・…⋅∙●○]/g, "");
       els.history.appendChild(tag);
     });
     els.guessUseCount.textContent = attemptCount;
@@ -352,12 +361,7 @@
     els.attributeModeIntro.hidden = !isAttribute;
     els.gameBoard.classList.toggle("attribute-mode", isAttribute);
     els.introCopy.hidden = isAttribute;
-    els.answerKicker.hidden = isAttribute;
-    els.input.placeholder = isAttribute ? "输入或选择文人" : "例如：东坡居士";
-    els.answerTitle.textContent = isAttribute ? "试举一人" : "请君落笔";
-    els.answerDescription.textContent = isAttribute
-      ? "可输入或从题库候选中选择一位人物"
-      : "可输入姓名、字号或常见别称";
+    els.input.placeholder = isAttribute ? "输入或选择文人" : "例如 苏轼或东坡居士";
     if (isAttribute) {
       els.input.setAttribute("list", "personOptions");
     } else {
@@ -371,7 +375,7 @@
     people.forEach((person) => {
       const option = document.createElement("option");
       option.value = person.name;
-      option.label = `${person.era} · ${difficultyLabels[person.difficulty]}`;
+      option.label = `${displayEra(person)}（${difficultyLabels[person.difficulty]}）`;
       els.personOptions.appendChild(option);
     });
   }
@@ -394,7 +398,7 @@
     stats.round += 1;
     saveStats();
 
-    els.roundNumber.textContent = numerals[stats.round - 1] || stats.round;
+    els.roundNumber.textContent = stats.round;
     els.attributeRoundNumber.textContent = els.roundNumber.textContent;
     els.feedback.textContent = "";
     els.clueList.replaceChildren();
@@ -425,9 +429,7 @@
     hintUseCount += 1;
     renderClues();
     playTone("tap");
-    els.feedback.textContent = revealedCount === MAX_CLUES
-      ? "最后一条线索已展开；阅笺次数与作答次数仍分别计算。"
-      : `第 ${revealedCount} 条线索已展开；本次不计作答。`;
+    els.feedback.textContent = "";
     const newest = els.clueList.lastElementChild;
     if (newest && window.innerWidth < 900) {
       newest.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -528,7 +530,7 @@
     const cell = document.createElement("div");
     cell.className = `compare-cell quantity-cell ${status}`;
     const label = document.createElement("span");
-    label.textContent = guessed.workCountLabel || "中等 · 约50—199";
+    label.textContent = guessed.workCountLabel || "约 50 至 199 篇";
     const small = document.createElement("small");
     small.textContent = detail;
     cell.append(label, small);
@@ -541,7 +543,7 @@
       if (gameMode === "attribute") {
         const empty = document.createElement("div");
         empty.className = "compare-empty";
-        empty.textContent = "猜一位文人，查看对照";
+        empty.textContent = "猜一位文人，这里会显示对比结果";
         els.compareTable.appendChild(empty);
         els.comparePanel.hidden = false;
       } else {
@@ -552,7 +554,7 @@
 
     const header = document.createElement("div");
     header.className = "compare-row header";
-    const headings = ["猜测人物", "朝代", "时序", "作品类型", "传世规模", "诗文专长", "身份", "生涯路径", "创作标签"];
+    const headings = ["你猜的人", "朝代", "时期", "作品类型", "传世作品数", "擅长体裁", "身份", "生平经历", "创作特点"];
     headings.forEach((label) => {
       const span = document.createElement("span");
       span.textContent = label;
@@ -573,7 +575,7 @@
         ? "exact"
         : Math.abs(Number(guessed.eraRank) - Number(currentPerson.eraRank)) <= 1.5 ? "near" : "miss";
       setCell(row, guessed.eraGroup, dynastyStatus);
-      setCell(row, guessed.era, time.status, time.detail);
+      setCell(row, displayEra(guessed), time.status, time.detail);
       setTagCell(row, guessed.forms, currentPerson.forms, "forms", "文章");
       setQuantityCell(row, guessed, currentPerson);
       setTagCell(row, guessed.specialties || guessed.forms, currentPerson.specialties, "specialties", "文章");
@@ -601,7 +603,7 @@
       els.gameBoard.classList.remove("shake");
       void els.gameBoard.offsetWidth;
       els.gameBoard.classList.add("shake");
-      els.feedback.textContent = "未中。你可以继续猜，也可以单独查看下一条线索。";
+      els.feedback.textContent = "没猜对，再试一次吧。";
     }
   }
 
@@ -612,20 +614,20 @@
     const value = els.input.value;
     const normalized = normalizeAnswer(value);
     if (!normalized) {
-      els.feedback.textContent = "墨还未落，请先写下一个名字。";
+      els.feedback.textContent = "请先输入名字。";
       els.input.focus();
       return;
     }
 
     const guessedPerson = resolvePerson(value);
     if (gameMode === "attribute" && !guessedPerson) {
-      els.feedback.textContent = "未收录，请从候选中选择。";
+      els.feedback.textContent = "人物库中没有这个名字，请从列表中选择。";
       els.input.focus();
       return;
     }
     const identity = guessedPerson ? guessedPerson.id : normalized;
     if (guessKeys.includes(identity)) {
-      els.feedback.textContent = "这个人物方才试过了，换一位想想。";
+      els.feedback.textContent = "这位已经猜过了，换一个试试。";
       playTone("tap");
       return;
     }
@@ -635,7 +637,7 @@
     if (acceptedAnswers(currentPerson).includes(normalized)) {
       updateDifficultyBadge();
       renderHistory();
-      finishRound(true, false);
+      finishRound(true);
       return;
     }
 
@@ -644,7 +646,7 @@
     els.input.focus();
   }
 
-  function finishRound(won, gaveUp) {
+  function finishRound(won) {
     if (roundFinished || !currentPerson) return;
     roundFinished = true;
     els.feedback.textContent = "";
@@ -668,12 +670,13 @@
     updateStatsView();
 
     const difficulty = difficultyLabels[Number(currentPerson.difficulty || 3)];
-    els.resultMark.textContent = won ? "中" : "解";
-    els.resultOverline.textContent = won ? "一语中的" : gaveUp ? "见字如晤" : "答案揭晓";
+    els.resultMark.textContent = won ? "对" : "答";
+    els.resultOverline.textContent = won ? "猜对了" : "本局答案";
     els.resultName.textContent = currentPerson.name;
-    els.resultAlias.textContent = `${currentPerson.aliasLine} · ${currentPerson.era} · ${difficulty}`;
-    els.resultSummary.textContent = currentPerson.summary;
-    els.resultAuxLabel.textContent = gameMode === "attribute" ? "有效对照" : "阅笺";
+    els.resultAlias.textContent = currentPerson.aliasLine.replaceAll(" · ", "，");
+    els.resultMeta.textContent = `${displayEra(currentPerson)}　难度 ${difficulty}`;
+    els.resultSummary.textContent = displayTitle(currentPerson.summary);
+    els.resultAuxLabel.textContent = gameMode === "attribute" ? "对比人物" : "追加线索";
     els.usedClues.textContent = gameMode === "attribute" ? comparisons.length : hintUseCount;
     els.usedGuesses.textContent = attemptCount;
     els.resultSources.innerHTML = "";
@@ -682,7 +685,7 @@
       link.href = url;
       link.target = "_blank";
       link.rel = "noreferrer";
-      link.textContent = `↗ ${label}`;
+      link.textContent = displayTitle(label);
       els.resultSources.appendChild(link);
     });
 
@@ -703,19 +706,21 @@
     const needle = normalizeAnswer(query);
     const matches = people.filter((person) => {
       if (!needle) return true;
-      return [person.name, person.era, person.aliasLine, ...(person.aliases || [])]
+      return [person.name, person.era, displayEra(person), person.aliasLine, ...(person.aliases || [])]
         .some((value) => normalizeAnswer(value).includes(needle));
     });
     const clueCounts = people.map((person) => person.clues.length);
     const range = clueCounts.length ? `${Math.min(...clueCounts)}—${Math.max(...clueCounts)}` : "0";
-    els.libraryIntro.textContent = `共收录 ${people.length} 位，以诗人、词人为主；每人 ${range} 条候选线索。${needle ? ` 当前找到 ${matches.length} 位。` : ""}`;
+    els.libraryIntro.textContent = needle
+      ? `找到 ${matches.length} 位文人`
+      : `共收录 ${people.length} 位文人，每人有 ${range} 条线索。`;
     matches.forEach((person) => {
       const item = document.createElement("div");
       item.className = "library-person";
       const name = document.createElement("b");
       name.textContent = person.name;
       const detail = document.createElement("span");
-      detail.textContent = `${person.era} · ${difficultyLabels[person.difficulty]} · ${person.clues.length} 条备选线索`;
+      detail.textContent = `${displayEra(person)}（${difficultyLabels[person.difficulty]}）`;
       item.append(name, detail);
       els.libraryGrid.appendChild(item);
     });
@@ -737,13 +742,17 @@
       const level = Number(button.dataset.difficulty);
       const bandCount = people.filter((person) => Number(person.difficulty || 3) === level).length;
       const eligibleCount = people.filter((person) => Number(person.difficulty || 3) <= level).length;
-      button.querySelector("em").textContent = `本档 ${bandCount} · 可抽 ${eligibleCount}`;
+      const band = document.createElement("span");
+      const pool = document.createElement("span");
+      band.textContent = `本档 ${bandCount} 人`;
+      pool.textContent = `共 ${eligibleCount} 人`;
+      button.querySelector("em").replaceChildren(band, pool);
       button.classList.toggle("selected", level === pendingDifficulty);
       button.setAttribute("aria-pressed", String(level === pendingDifficulty));
     });
     els.modeButtonValue.textContent = gameMode === "attribute" ? "属性模式" : "线索模式";
     els.difficultyButtonValue.textContent = difficultyLabels[maxDifficulty];
-    els.applySetup.textContent = gameStarted ? "开始新一局" : "开始单人局";
+    els.applySetup.textContent = gameStarted ? "开始新一局" : "开始单人游戏";
     if (els.difficultyClose) els.difficultyClose.hidden = !gameStarted;
   }
 
@@ -825,7 +834,7 @@
   els.nextClueButton.addEventListener("click", revealNextClue);
   els.clueHintRevealButton.addEventListener("click", revealDifficultyHint);
   els.attributeHintRevealButton.addEventListener("click", revealDifficultyHint);
-  els.giveUp.addEventListener("click", () => finishRound(false, true));
+  els.giveUp.addEventListener("click", () => finishRound(false));
   els.nextRound.addEventListener("click", beginNextRound);
   els.nextRoundInline.addEventListener("click", beginNextRound);
   els.returnToRound.addEventListener("click", () => els.resultDialog.close());
