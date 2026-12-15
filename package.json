@@ -2,6 +2,15 @@
   "name": "shijun-literati-game",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
+  "homepage": "https://shijun-poet-game-baochen.onrender.com/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/baochennum1/shijun-poet-game.git"
+  },
+  "bugs": {
+    "url": "https://github.com/baochennum1/shijun-poet-game/issues"
+  },
   "description": "识君：猜古代文人与双人诗词对抗网站",
   "main": "server.js",
   "scripts": {
