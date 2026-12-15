@@ -49,7 +49,6 @@
     startDialog: document.querySelector("#startDialog"),
     difficultyOptions: document.querySelector("#difficultyOptions"),
     modeOptions: document.querySelector("#modeOptions"),
-    difficultyCurrent: document.querySelector("#difficultyCurrent"),
     difficultyClose: document.querySelector("#difficultyClose"),
     libraryDialog: document.querySelector("#libraryDialog"),
     backgroundDialog: document.querySelector("#backgroundDialog"),
@@ -113,7 +112,10 @@
 
   function readStats() {
     try {
-      return { ...defaultStats, ...JSON.parse(localStorage.getItem("shijun-stats") || "{}") };
+      const saved = JSON.parse(localStorage.getItem("shijun-stats") || "{}");
+      return Object.fromEntries(Object.keys(defaultStats).map((key) => [
+        key, Number.isSafeInteger(saved?.[key]) && saved[key] >= 0 ? saved[key] : 0
+      ]));
     } catch (_) {
       return { ...defaultStats };
     }
@@ -122,7 +124,7 @@
   function readDifficulty() {
     try {
       const saved = Number(localStorage.getItem("shijun-max-difficulty"));
-      return saved >= 1 && saved <= 4 ? saved : 2;
+      return Number.isInteger(saved) && saved >= 1 && saved <= 4 ? saved : 2;
     } catch (_) {
       return 2;
     }
@@ -261,9 +263,9 @@
 
     const level = Number(currentPerson.difficulty || 3);
     const clueRevealed = revealedCount >= 2;
-    const attributeRevealed = attemptCount >= 4;
+    const attributeRevealed = gameMode === "attribute" && attemptCount >= 4;
 
-    if (clueRevealed) {
+    if (gameMode === "clue" && clueRevealed) {
       els.eraBadge.textContent = `本题 · ${difficultyLabels[level]}`;
       els.eraBadge.classList.add(`difficulty-${level}`);
       if (level > 1) {
@@ -349,10 +351,9 @@
     els.clueModePanel.hidden = isAttribute;
     els.attributeModeIntro.hidden = !isAttribute;
     els.gameBoard.classList.toggle("attribute-mode", isAttribute);
-    els.introCopy.textContent = isAttribute
-      ? "不读人物提示，只凭每次猜测后的时期、体裁、诗文专长与生涯反馈，逐步逼近答案。"
-      : "从隐约轶事到传世名篇。猜人物、看线索各自计数，由你决定何时展开卷轴。";
-    els.answerKicker.textContent = isAttribute ? "以人试人" : "此人是谁";
+    els.introCopy.hidden = isAttribute;
+    els.answerKicker.hidden = isAttribute;
+    els.input.placeholder = isAttribute ? "输入或选择文人" : "例如：东坡居士";
     els.answerTitle.textContent = isAttribute ? "试举一人" : "请君落笔";
     els.answerDescription.textContent = isAttribute
       ? "可输入或从题库候选中选择一位人物"
@@ -393,9 +394,11 @@
     stats.round += 1;
     saveStats();
 
-    els.roundNumber.textContent = numerals[(stats.round - 1) % numerals.length] || stats.round;
-    els.attributeRoundNumber.textContent = numerals[(stats.round - 1) % numerals.length] || stats.round;
-    els.feedback.innerHTML = "&nbsp;";
+    els.roundNumber.textContent = numerals[stats.round - 1] || stats.round;
+    els.attributeRoundNumber.textContent = els.roundNumber.textContent;
+    els.feedback.textContent = "";
+    els.clueList.replaceChildren();
+    els.resultDialog.querySelector("details").open = false;
     els.input.value = "";
     els.input.disabled = false;
     els.submit.disabled = false;
@@ -443,14 +446,6 @@
       cell.appendChild(small);
     }
     row.appendChild(cell);
-  }
-
-  function setStatus(guessedValues, targetValues) {
-    const guessed = [...new Set(guessedValues || [])];
-    const target = [...new Set(targetValues || [])];
-    const overlap = guessed.filter((value) => target.includes(value));
-    if (guessed.length === target.length && guessed.every((value) => target.includes(value))) return "exact";
-    return overlap.length ? "near" : "miss";
   }
 
   const relatedTagGroups = {
@@ -546,7 +541,7 @@
       if (gameMode === "attribute") {
         const empty = document.createElement("div");
         empty.className = "compare-empty";
-        empty.textContent = "尚无属性对照。请先手动猜一位文人。";
+        empty.textContent = "猜一位文人，查看对照";
         els.compareTable.appendChild(empty);
         els.comparePanel.hidden = false;
       } else {
@@ -557,14 +552,15 @@
 
     const header = document.createElement("div");
     header.className = "compare-row header";
-    ["猜测人物", "朝代", "时序", "作品类型", "传世规模", "诗文专长", "身份", "生涯路径", "创作标签"].forEach((label) => {
+    const headings = ["猜测人物", "朝代", "时序", "作品类型", "传世规模", "诗文专长", "身份", "生涯路径", "创作标签"];
+    headings.forEach((label) => {
       const span = document.createElement("span");
       span.textContent = label;
       header.appendChild(span);
     });
     els.compareTable.appendChild(header);
 
-    comparisons.forEach((guessed) => {
+    [...comparisons].reverse().forEach((guessed) => {
       const row = document.createElement("div");
       row.className = "compare-row";
       const name = document.createElement("div");
@@ -584,6 +580,7 @@
       setTagCell(row, guessed.roles, currentPerson.roles, "roles", "文人");
       setTagCell(row, guessed.careerTags, currentPerson.careerTags, "careerTags", "文士生涯");
       setTagCell(row, guessed.styleTags, currentPerson.styleTags, "styleTags", "抒情");
+      Array.from(row.children).forEach((cell, index) => { cell.dataset.heading = headings[index]; });
       els.compareTable.appendChild(row);
     });
     els.comparePanel.hidden = false;
@@ -598,14 +595,12 @@
     if (gameMode === "attribute") renderComparisons();
     updateDifficultyBadge();
     playTone("wrong");
-    els.gameBoard.classList.remove("shake");
-    void els.gameBoard.offsetWidth;
-    els.gameBoard.classList.add("shake");
     if (gameMode === "attribute") {
-      els.feedback.textContent = guessedPerson
-        ? "未中。属性对照已更新，请沿着颜色与时序箭头继续判断。"
-        : "未中。这位人物不在文人谱中，无法生成属性对照。";
+      els.feedback.textContent = "";
     } else {
+      els.gameBoard.classList.remove("shake");
+      void els.gameBoard.offsetWidth;
+      els.gameBoard.classList.add("shake");
       els.feedback.textContent = "未中。你可以继续猜，也可以单独查看下一条线索。";
     }
   }
@@ -623,6 +618,11 @@
     }
 
     const guessedPerson = resolvePerson(value);
+    if (gameMode === "attribute" && !guessedPerson) {
+      els.feedback.textContent = "未收录，请从候选中选择。";
+      els.input.focus();
+      return;
+    }
     const identity = guessedPerson ? guessedPerson.id : normalized;
     if (guessKeys.includes(identity)) {
       els.feedback.textContent = "这个人物方才试过了，换一位想想。";
@@ -633,6 +633,7 @@
     attemptCount += 1;
     els.guessUseCount.textContent = attemptCount;
     if (acceptedAnswers(currentPerson).includes(normalized)) {
+      updateDifficultyBadge();
       renderHistory();
       finishRound(true, false);
       return;
@@ -646,6 +647,7 @@
   function finishRound(won, gaveUp) {
     if (roundFinished || !currentPerson) return;
     roundFinished = true;
+    els.feedback.textContent = "";
     els.input.disabled = true;
     els.submit.disabled = true;
     els.giveUp.disabled = true;
@@ -693,7 +695,7 @@
       els.resultMark.style.background = "var(--jade)";
     }
 
-    window.setTimeout(() => els.resultDialog.showModal(), 260);
+    openDialog(els.resultDialog);
   }
 
   function buildLibrary(query = "") {
@@ -739,10 +741,9 @@
       button.classList.toggle("selected", level === pendingDifficulty);
       button.setAttribute("aria-pressed", String(level === pendingDifficulty));
     });
-    els.difficultyCurrent.textContent = `将以“${pendingMode === "attribute" ? "属性模式" : "线索模式"}”和${difficultyLabels[pendingDifficulty]}上限${gameStarted ? "开始新一局" : "开始"}。`;
     els.modeButtonValue.textContent = gameMode === "attribute" ? "属性模式" : "线索模式";
     els.difficultyButtonValue.textContent = difficultyLabels[maxDifficulty];
-    els.applySetup.textContent = gameStarted ? "应用设置并开始新局" : "应用设置并开始";
+    els.applySetup.textContent = gameStarted ? "开始新一局" : "开始单人局";
     if (els.difficultyClose) els.difficultyClose.hidden = !gameStarted;
   }
 
@@ -875,7 +876,7 @@
 
   document.querySelectorAll(".app-dialog").forEach((dialog) => {
     dialog.addEventListener("click", (event) => {
-      if (dialog === els.startDialog) return;
+      if (dialog === els.startDialog || !event.detail || dialog.querySelector("#duelWaiting:not([hidden])")) return;
       const bounds = dialog.getBoundingClientRect();
       const outside = event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom;
       if (outside) dialog.close();

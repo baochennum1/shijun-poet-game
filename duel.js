@@ -1,131 +1,123 @@
 (function () {
   "use strict";
 
+  const $ = selector => document.querySelector(selector);
   const els = {
-    openButton: document.querySelector("#duelButton"),
-    lobbyDialog: document.querySelector("#duelLobbyDialog"),
-    lobbyHome: document.querySelector("#duelLobbyHome"),
-    waiting: document.querySelector("#duelWaiting"),
-    nameInput: document.querySelector("#duelNameInput"),
-    roomCodeInput: document.querySelector("#roomCodeInput"),
-    createButton: document.querySelector("#createRoomButton"),
-    joinButton: document.querySelector("#joinRoomButton"),
-    lobbyFeedback: document.querySelector("#duelLobbyFeedback"),
-    waitingRoomCode: document.querySelector("#duelRoomCode"),
-    copyNote: document.querySelector("#duelCopyNote"),
-    waitingPlayers: document.querySelector("#duelWaitingPlayers"),
-    leaveWaiting: document.querySelector("#leaveWaitingRoomButton"),
-    gameDialog: document.querySelector("#duelGameDialog"),
-    gameRoomCode: document.querySelector("#duelGameRoomCode"),
-    setTitle: document.querySelector("#duelSetTitle"),
-    clock: document.querySelector("#duelClockValue"),
-    scoreboard: document.querySelector("#duelScoreboard"),
-    lines: document.querySelector("#duelLines"),
-    authors: document.querySelector("#duelAuthors"),
-    gameFeedback: document.querySelector("#duelGameFeedback"),
-    finishButton: document.querySelector("#finishDuelButton"),
-    result: document.querySelector("#duelResult"),
-    resultMark: document.querySelector("#duelResultMark"),
-    resultTitle: document.querySelector("#duelResultTitle"),
-    resultReason: document.querySelector("#duelResultReason"),
-    finalScores: document.querySelector("#duelFinalScores"),
-    closeResult: document.querySelector("#closeDuelResultButton")
+    startButton: $("#startDuelButton"),
+    levels: $("#duelLevels"),
+    choices: $("#duelLevelOptions"),
+    summary: $("#duelLevelSummary"),
+    waitingTitle: $("#waitingTitle"),
+    network: $("#duelConnectionStatus"),
+    lineTitle: $("#duelLinesTitle"),
+    authorTitle: $("#duelAuthorsTitle"),
+    minimize: $("#minimizeDuel"),
+    openButton: $("#duelButton"),
+    lobbyDialog: $("#duelLobbyDialog"),
+    lobbyHome: $("#duelLobbyHome"),
+    waiting: $("#duelWaiting"),
+    nameInput: $("#duelNameInput"),
+    roomCodeInput: $("#roomCodeInput"),
+    createButton: $("#createRoomButton"),
+    joinButton: $("#joinRoomButton"),
+    lobbyFeedback: $("#duelLobbyFeedback"),
+    waitingRoomCode: $("#duelRoomCode"),
+    copyNote: $("#duelCopyNote"),
+    waitingPlayers: $("#duelWaitingPlayers"),
+    leaveWaiting: $("#leaveWaitingRoomButton"),
+    gameDialog: $("#duelGameDialog"),
+    gameRoomCode: $("#duelGameRoomCode"),
+    setTitle: $("#duelSetTitle"),
+    clock: $("#duelClockValue"),
+    scoreboard: $("#duelScoreboard"),
+    lines: $("#duelLines"),
+    authors: $("#duelAuthors"),
+    gameFeedback: $("#duelGameFeedback"),
+    finishButton: $("#finishDuelButton"),
+    result: $("#duelResult"),
+    resultMark: $("#duelResultMark"),
+    resultTitle: $("#duelResultTitle"),
+    resultReason: $("#duelResultReason"),
+    finalScores: $("#duelFinalScores"),
+    closeResult: $("#closeDuelResultButton")
   };
 
   const SESSION_KEY = "shijun-duel-session";
   const NAME_KEY = "shijun-duel-name";
-  let session = readSession();
+  let session = null;
+  let connection = null;
   let roomState = null;
-  let eventSource = null;
   let selectedLineId = null;
-  let submitting = false;
+  let pending = null;
   let serverOffsetMs = 0;
+  let networkStatus = "";
+  let difficulty = 2;
+  let lobbyBusy = false;
 
-  function readSession() {
+  function restore() {
     try {
-      const parsed = JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
-      return parsed && parsed.code && parsed.playerId && parsed.token ? parsed : null;
-    } catch (_) {
-      return null;
-    }
+      els.nameInput.value = localStorage.getItem(NAME_KEY) || "";
+      const saved = JSON.parse(sessionStorage.getItem(SESSION_KEY) || "null");
+      if (saved && /^[A-Z2-9]{6}$/.test(saved.code) && saved.playerId && saved.token) saveSession(saved);
+    } catch { /* Private browsing may disallow storage. */ }
   }
 
   function saveSession(value) {
     session = value;
     try {
-      if (value) localStorage.setItem(SESSION_KEY, JSON.stringify(value));
-      else localStorage.removeItem(SESSION_KEY);
-    } catch (_) {
-      // 无法持久化时仍可继续当前对局。
-    }
-    els.openButton.classList.toggle("has-room", Boolean(value));
-  }
-
-  function saveName(name) {
-    try {
-      localStorage.setItem(NAME_KEY, name);
-    } catch (_) {
-      // 忽略隐私模式限制。
-    }
-  }
-
-  function restoredName() {
-    try {
-      return localStorage.getItem(NAME_KEY) || "";
-    } catch (_) {
-      return "";
+      if (value) sessionStorage.setItem(SESSION_KEY, JSON.stringify(value));
+      else sessionStorage.removeItem(SESSION_KEY);
+    } catch { /* Play remains available in memory. */ }
+    for (const button of [els.openButton, els.startButton]) {
+      button.classList.toggle("has-room", !!value);
+      button.textContent = value ? "返回对局" : "双人对抗";
     }
   }
 
   function openDialog(dialog) {
-    if (dialog && !dialog.open && typeof dialog.showModal === "function") dialog.showModal();
-  }
-
-  async function api(path, options = {}) {
-    let response;
-    try {
-      response = await fetch(path, {
-        ...options,
-        headers: { "Content-Type": "application/json", ...(options.headers || {}) }
-      });
-    } catch (_) {
-      throw new Error("无法连接对战服务器。请通过网站地址打开本页，而不是直接双击 HTML 文件。");
-    }
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const error = new Error(data.error || "请求没有成功，请稍后再试");
-      error.data = data;
-      throw error;
-    }
-    return data;
-  }
-
-  function sessionQuery() {
-    if (!session) return "";
-    return new URLSearchParams({ playerId: session.playerId, token: session.token }).toString();
-  }
-
-  function sessionBody(extra = {}) {
-    return JSON.stringify({ playerId: session.playerId, token: session.token, ...extra });
+    if (!dialog.open) dialog.showModal();
   }
 
   function setLobbyBusy(busy) {
-    els.createButton.disabled = busy;
-    els.joinButton.disabled = busy;
-    els.nameInput.disabled = busy;
-    els.roomCodeInput.disabled = busy;
+    lobbyBusy = busy;
+    for (const control of [els.createButton, els.joinButton, els.nameInput, els.roomCodeInput, els.levels]) {
+      control.disabled = busy;
+    }
   }
 
-  function showLobbyHome() {
+  function showLobbyHome(message = "") {
     els.lobbyHome.hidden = false;
     els.waiting.hidden = true;
-    els.lobbyFeedback.innerHTML = "&nbsp;";
+    els.lobbyFeedback.textContent = message;
+    els.lobbyFeedback.classList.toggle("error", Boolean(message));
+    els.copyNote.textContent = "点击房间码即可复制";
   }
 
-  function showLobbyFeedback(message, isError = false) {
-    els.lobbyFeedback.textContent = message;
-    els.lobbyFeedback.classList.toggle("error", isError);
+  function updateSummary() {
+    const [familiar, medium, rare] = DUEL_LEVELS[difficulty - 1].mix;
+    els.summary.textContent = "熟悉 " + familiar + " 句 · 进阶 " + medium + " 句" +
+      (rare ? " · 较冷门 " + rare + " 句" : "");
   }
+
+  DUEL_LEVELS.forEach((level, index) => {
+    const item = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "duelDifficulty";
+    input.value = index + 1;
+    input.checked = difficulty === index + 1;
+    input.addEventListener("change", () => {
+      difficulty = index + 1;
+      updateSummary();
+    });
+    const label = document.createElement("b");
+    label.textContent = level.label;
+    const detail = document.createElement("span");
+    detail.textContent = level.count + "句 · " + level.authors + "人";
+    item.append(input, label, detail);
+    els.choices.append(item);
+  });
+  updateSummary();
 
   function formatTime(milliseconds) {
     const safe = Math.max(0, milliseconds || 0);
@@ -139,62 +131,23 @@
     return roomState?.players.find((player) => player.id === roomState.selfPlayerId) || null;
   }
 
-  function connectEvents() {
-    if (!session || typeof EventSource === "undefined") return;
-    if (eventSource) eventSource.close();
-    eventSource = new EventSource(`/api/rooms/${session.code}/events?${sessionQuery()}`);
-    eventSource.addEventListener("state", (event) => {
-      try {
-        applyState(JSON.parse(event.data));
-      } catch (_) {
-        // 忽略不完整的网络事件，等待下一次状态同步。
-      }
-    });
-    eventSource.onerror = () => {
-      els.openButton.classList.add("reconnecting");
-      if (roomState?.status === "active") els.gameFeedback.textContent = "正在重新连接房间……";
-    };
-    eventSource.onopen = () => els.openButton.classList.remove("reconnecting");
-  }
-
-  function closeEvents() {
-    if (eventSource) eventSource.close();
-    eventSource = null;
-    els.openButton.classList.remove("reconnecting");
-  }
-
-  async function resumeRoom() {
-    if (!session) return false;
-    try {
-      const data = await api(`/api/rooms/${session.code}/state?${sessionQuery()}`);
-      applyState(data.state);
-      connectEvents();
-      return true;
-    } catch (_) {
-      closeEvents();
-      saveSession(null);
-      roomState = null;
-      return false;
-    }
-  }
-
   function renderWaiting() {
-    if (!roomState) return;
     els.lobbyHome.hidden = true;
     els.waiting.hidden = false;
-    els.waitingRoomCode.textContent = roomState.code;
-    els.waitingPlayers.innerHTML = "";
-    roomState.players.forEach((player) => {
+    els.waitingRoomCode.textContent = session.code;
+    const level = DUEL_LEVELS[(roomState?.difficulty ?? difficulty) - 1];
+    els.waitingTitle.textContent = roomState ? level.label + " · " + level.count + " 句 · " + level.authors + " 人" : "正在返回房间";
+    els.waitingPlayers.replaceChildren();
+    const names = [selfPlayer()?.name || els.nameInput.value, "等待好友加入"];
+    names.forEach((name, index) => {
       const item = document.createElement("div");
-      item.className = "duel-waiting-player";
-      item.innerHTML = `<span aria-hidden="true">${player.id === roomState.selfPlayerId ? "我" : "友"}</span><b></b><small>${player.connected ? "已连接" : "等待连接"}</small>`;
-      item.querySelector("b").textContent = player.name;
-      els.waitingPlayers.appendChild(item);
+      item.className = index ? "duel-waiting-player empty" : "duel-waiting-player";
+      item.innerHTML = "<span aria-hidden='true'></span><b></b><small></small>";
+      item.firstChild.textContent = index ? "？" : "我";
+      item.querySelector("b").textContent = name;
+      item.lastChild.textContent = index ? "好友输入房间码" : networkStatus || "已连接";
+      els.waitingPlayers.append(item);
     });
-    const empty = document.createElement("div");
-    empty.className = "duel-waiting-player empty";
-    empty.innerHTML = "<span aria-hidden=\"true\">？</span><b>等待另一位玩家</b><small>房间可容纳两人</small>";
-    if (roomState.players.length < 2) els.waitingPlayers.appendChild(empty);
   }
 
   function renderScoreboard() {
@@ -204,7 +157,7 @@
       card.className = `duel-score-card${player.id === roomState.selfPlayerId ? " self" : ""}${player.finished ? " finished" : ""}`;
       card.dataset.playerId = player.id;
       const name = document.createElement("span");
-      name.textContent = player.id === roomState.selfPlayerId ? `${player.name}（你）` : player.name;
+      name.textContent = player.id === roomState.selfPlayerId ? `我 · ${player.name}` : player.name;
       const score = document.createElement("b");
       score.textContent = player.score;
       const meta = document.createElement("small");
@@ -214,50 +167,70 @@
     });
   }
 
-  function renderLines() {
-    const self = selfPlayer();
-    const disabled = roomState.status !== "active" || self?.finished || submitting;
-    if (!roomState.game.lines.some((line) => line.id === selectedLineId && !line.claimedBy)) selectedLineId = null;
-    els.lines.innerHTML = "";
+  function makeChoices() {
+    els.lines.replaceChildren();
+    els.authors.replaceChildren();
+    els.lines.parentElement.scrollTop = 0;
+    els.authors.parentElement.scrollTop = 0;
     roomState.game.lines.forEach((line, index) => {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = "duel-line-button";
       button.dataset.lineId = line.id;
-      if (line.id === selectedLineId) button.classList.add("selected");
-      if (line.claimedBy) button.classList.add(line.claimedBy === roomState.selfPlayerId ? "claimed-self" : "claimed-other");
-      button.disabled = disabled || Boolean(line.claimedBy);
-      const number = document.createElement("span");
-      number.textContent = String(index + 1).padStart(2, "0");
-      const text = document.createElement("b");
-      text.textContent = line.text;
-      const owner = document.createElement("small");
-      owner.textContent = line.claimedBy ? `${line.claimedBy === roomState.selfPlayerId ? "你" : line.claimedByName}已答出` : "待配对";
-      button.append(number, text, owner);
+      button.innerHTML = "<span></span><b></b><small></small>";
+      button.firstChild.textContent = String(index + 1).padStart(2, "0");
+      button.querySelector("b").textContent = line.text;
       button.addEventListener("click", () => {
-        selectedLineId = line.id;
-        els.gameFeedback.textContent = "诗句已选，请点击右侧作者。";
-        renderLines();
-        renderAuthors();
+        selectedLineId = line.id === selectedLineId ? null : line.id;
+        feedback(selectedLineId ? "已选第 " + (index + 1) + " 句，请点作者" : "请选择诗句");
+        renderChoices();
       });
-      els.lines.appendChild(button);
+      els.lines.append(button);
     });
-  }
-
-  function renderAuthors() {
-    const self = selfPlayer();
-    const disabled = roomState.status !== "active" || self?.finished || submitting || !selectedLineId;
-    els.authors.innerHTML = "";
-    roomState.game.authors.forEach((author) => {
+    for (const author of roomState.game.authors) {
       const button = document.createElement("button");
       button.type = "button";
       button.className = "duel-author-button";
       button.dataset.authorId = author.id;
       button.textContent = author.name;
-      button.disabled = disabled;
-      button.addEventListener("click", () => submitAnswer(author));
-      els.authors.appendChild(button);
+      button.addEventListener("click", () => submit("answer", author));
+      els.authors.append(button);
+    }
+  }
+
+  function feedback(message, type = "") {
+    els.gameFeedback.className = "duel-feedback " + type;
+    els.gameFeedback.textContent = message;
+  }
+
+  function renderChoices() {
+    const self = selfPlayer();
+    const disabled = roomState.status !== "active" || self.finished || !!pending;
+    const lines = roomState.game.lines;
+    const left = lines.filter(line => !line.claimedBy).length;
+    els.lineTitle.textContent = "还剩 " + left + " / " + lines.length + " 句";
+    if (selectedLineId && lines.find(line => line.id === selectedLineId)?.claimedBy) {
+      if (!pending) feedback("这句已被抢答，请另选一句");
+      selectedLineId = null;
+    }
+    lines.forEach((line, index) => {
+      const button = els.lines.children[index];
+      const selected = line.id === selectedLineId;
+      const mine = line.claimedBy === self.id;
+      button.className = "duel-line-button";
+      if (selected) button.classList.add("selected");
+      if (line.claimedBy) button.classList.add(mine ? "claimed-self" : "claimed-other");
+      button.setAttribute("aria-pressed", selected);
+      button.disabled = disabled || Boolean(line.claimedBy);
+      button.lastChild.textContent = line.claimedBy ? (mine ? "我" : "对手") : selected ? (pending ? "判定中" : "已选") : "";
     });
+    els.authorTitle.textContent = selectedLineId ? "请选作者" : "候选作者";
+    for (const button of els.authors.children) {
+      button.disabled = disabled || !selectedLineId;
+      button.classList.toggle("pending", button.dataset.authorId === pending?.authorId);
+    }
+    els.finishButton.disabled = disabled;
+    els.finishButton.textContent = self.finished ? "等待对手结束" : "结束作答";
+    els.minimize.disabled = Boolean(pending);
   }
 
   function renderResult() {
@@ -265,6 +238,7 @@
     const winner = roomState.players.find((player) => player.id === result?.winnerPlayerId);
     const selfWon = winner?.id === roomState.selfPlayerId;
     els.result.hidden = false;
+    els.closeResult.focus({ preventScroll: true });
     els.resultMark.textContent = winner ? selfWon ? "胜" : "负" : "和";
     els.resultMark.style.background = winner && !selfWon ? "var(--jade)" : "var(--vermilion)";
     els.resultTitle.textContent = winner ? selfWon ? "你获胜了" : `${winner.name}获胜` : "本局平手";
@@ -277,199 +251,211 @@
     els.finalScores.innerHTML = "";
     ranked.forEach((player, index) => {
       const row = document.createElement("div");
-      row.innerHTML = `<span>${index + 1}</span><b></b><strong>${player.score} 分</strong><small>${formatTime(player.elapsedMs)}</small>`;
+      row.innerHTML = `<span>${winner ? index + 1 : "平"}</span><b></b><strong>${player.score} 分</strong><small>${formatTime(player.elapsedMs)}.${String(player.elapsedMs % 1000).padStart(3, "0")}</small>`;
       row.querySelector("b").textContent = player.id === roomState.selfPlayerId ? `${player.name}（你）` : player.name;
       els.finalScores.appendChild(row);
     });
   }
 
-  function renderGame() {
-    if (!roomState?.game) return;
-    els.gameRoomCode.textContent = roomState.code;
-    els.setTitle.textContent = roomState.game.title;
-    renderScoreboard();
-    renderLines();
-    renderAuthors();
-    const self = selfPlayer();
-    els.finishButton.disabled = roomState.status !== "active" || self?.finished;
-    els.finishButton.textContent = self?.finished ? "等待对手结束" : "结束我的作答";
-    els.result.hidden = roomState.status !== "ended";
-    if (roomState.status === "ended") renderResult();
-    updateLiveTime();
-  }
-
-  function applyState(nextState) {
-    roomState = nextState;
-    serverOffsetMs = Number(nextState.serverNow || Date.now()) - Date.now();
-    els.openButton.classList.remove("reconnecting");
-    if (nextState.status === "waiting") {
+  function applyState(state) {
+    if (!session || state.code !== session.code || state.selfPlayerId !== session.playerId) return;
+    if (roomState && (roomState.revision > state.revision ||
+        (roomState.revision === state.revision && roomState.serverNow > state.serverNow))) return;
+    const firstGame = !roomState?.game;
+    roomState = state;
+    serverOffsetMs = state.serverNow - Date.now();
+    if (state.status === "waiting") {
       renderWaiting();
       openDialog(els.lobbyDialog);
       return;
     }
     if (els.lobbyDialog.open) els.lobbyDialog.close();
-    renderGame();
+    els.gameRoomCode.textContent = state.code;
+    els.setTitle.textContent = state.game.title;
+    els.result.hidden = state.status !== "ended";
+    if (firstGame) {
+      makeChoices();
+      feedback("先选诗句，再点作者");
+    }
+    if (selfPlayer().finished) feedback("已交卷，等待对手");
+    renderScoreboard();
+    renderChoices();
+    updateLiveTime();
     openDialog(els.gameDialog);
-  }
-
-  async function createRoom() {
-    const name = els.nameInput.value.trim();
-    if (!name) return showLobbyFeedback("请先写下你的称呼。", true);
-    setLobbyBusy(true);
-    showLobbyFeedback("正在布置房间……");
-    try {
-      const data = await api("/api/rooms", { method: "POST", body: JSON.stringify({ name }) });
-      saveName(name);
-      saveSession({ code: data.code, playerId: data.playerId, token: data.token });
-      applyState(data.state);
-      connectEvents();
-    } catch (error) {
-      showLobbyFeedback(error.message, true);
-    } finally {
-      setLobbyBusy(false);
+    if (state.status === "ended") {
+      stopConnection();
+      renderResult();
     }
   }
 
-  async function joinRoom() {
-    const name = els.nameInput.value.trim();
-    const code = els.roomCodeInput.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
-    els.roomCodeInput.value = code;
-    if (!name) return showLobbyFeedback("请先写下你的称呼。", true);
-    if (code.length !== 6) return showLobbyFeedback("房间码应为六位字母或数字。", true);
-    setLobbyBusy(true);
-    showLobbyFeedback("正在叩门……");
-    try {
-      const data = await api(`/api/rooms/${code}/join`, { method: "POST", body: JSON.stringify({ name }) });
-      saveName(name);
-      saveSession({ code: data.code, playerId: data.playerId, token: data.token });
-      applyState(data.state);
-      connectEvents();
-    } catch (error) {
-      showLobbyFeedback(error.message, true);
-    } finally {
-      setLobbyBusy(false);
-    }
+  function stopConnection() {
+    connection?.close();
+    connection = null;
+    els.network.textContent = networkStatus = "";
   }
 
-  async function submitAnswer(author) {
-    if (!session || !selectedLineId || submitting) return;
-    submitting = true;
-    renderLines();
-    renderAuthors();
-    try {
-      const data = await api(`/api/rooms/${session.code}/answer`, {
-        method: "POST",
-        body: sessionBody({ lineId: selectedLineId, authorId: author.id })
-      });
-      els.gameFeedback.textContent = data.correct ? `对应正确：${author.name}，加 2 分。` : `并非 ${author.name}，扣 1 分。`;
-      selectedLineId = null;
-      applyState(data.state);
-    } catch (error) {
-      if (error.data?.state) applyState(error.data.state);
-      els.gameFeedback.textContent = error.message;
-      selectedLineId = null;
-    } finally {
-      submitting = false;
-      if (roomState?.game) {
-        renderLines();
-        renderAuthors();
-      }
-    }
-  }
-
-  async function finishDuel() {
-    const self = selfPlayer();
-    if (!session || self?.finished || roomState?.status !== "active") return;
-    if (!window.confirm("结束后不能继续配对；若对手仍在作答，你可以留在这里等待结果。确定结束吗？")) return;
-    els.finishButton.disabled = true;
-    try {
-      const data = await api(`/api/rooms/${session.code}/finish`, { method: "POST", body: sessionBody() });
-      applyState(data.state);
-      els.gameFeedback.textContent = roomState.status === "ended" ? "本局已经结束。" : "你已结束作答，正在等待对手。";
-    } catch (error) {
-      if (error.data?.state) applyState(error.data.state);
-      els.gameFeedback.textContent = error.message;
-    }
-  }
-
-  async function leaveWaitingRoom() {
-    if (!session) return;
-    try {
-      await api(`/api/rooms/${session.code}/leave`, { method: "POST", body: sessionBody() });
-    } catch (_) {
-      // 即使房间已失效，也应允许用户回到大厅。
-    }
-    closeEvents();
+  function resetRoom(message = "") {
+    stopConnection();
     saveSession(null);
-    roomState = null;
+    roomState = selectedLineId = pending = null;
+    els.gameDialog.close();
+    els.result.hidden = true;
+    showLobbyHome(message);
+    if (message) openDialog(els.lobbyDialog);
+  }
+
+  function connect() {
+    if (connection || !session) return;
+    connection = new DuelConnection(session, applyState, resetRoom, status => {
+      els.network.textContent = networkStatus = status;
+      if (els.lobbyDialog.open && !els.waiting.hidden) renderWaiting();
+    });
+    connection.start();
+  }
+
+  async function enterRoom(join) {
+    if (lobbyBusy || session) return;
+    const name = els.nameInput.value.trim();
+    const code = els.roomCodeInput.value.trim().toUpperCase();
+    if (!name) {
+      els.nameInput.focus();
+      return showLobbyHome("请先写下你的称呼");
+    }
+    if (join && !/^[A-Z2-9]{6}$/.test(code)) return showLobbyHome("请输入六位房间码");
+    setLobbyBusy(true);
     showLobbyHome();
+    els.lobbyFeedback.textContent = join ? "正在加入房间…" : "正在创建房间…";
+    try {
+      const data = await duelPost(join ? "/api/rooms/" + code + "/join" : "/api/rooms",
+        join ? { name } : { name, difficulty }, 60000);
+      if (data.error) return showLobbyHome(data.error);
+      try { localStorage.setItem(NAME_KEY, name); } catch { /* Optional. */ }
+      saveSession({ code: data.code, playerId: data.playerId, token: data.token });
+      els.roomCodeInput.value = "";
+      if (els.lobbyDialog.open) {
+        applyState(data.state);
+        connect();
+      }
+    } catch (error) {
+      showLobbyHome(error.message);
+    } finally {
+      setLobbyBusy(false);
+    }
+  }
+
+  async function submit(type, author) {
+    if (!connection || pending || selfPlayer()?.finished || roomState?.status !== "active") return;
+    if (type === "answer" && !selectedLineId) return;
+    const action = type === "answer" ? { lineId: selectedLineId, authorId: author.id } : {};
+    pending = action;
+    feedback(author ? "判定中…" : "正在交卷…", "busy");
+    renderChoices();
+    try {
+      const data = await connection.submit(type, action);
+      if (pending !== action) return;
+      pending = selectedLineId = null;
+      if (data.error) feedback(data.error, "error");
+      else if (author) feedback((data.correct ? "答对 ＋2" : "答错 －1") + " · " + author.name, data.correct ? "" : "error");
+      if (data.state) applyState(data.state);
+    } catch (error) {
+      if (pending === action) feedback(error.message, "error");
+    } finally {
+      if (pending === action) pending = null;
+      if (roomState?.game && !pending) renderChoices();
+    }
+  }
+
+  function finishDuel() {
+    if (pending || selfPlayer()?.finished) return;
+    if (window.confirm("交卷后不能继续答题，确定结束作答吗？")) submit("finish");
+  }
+
+  function leaveWaitingRoom() {
+    if (!session) return;
+    const current = session;
+    resetRoom();
+    duelPost("/api/rooms/" + current.code + "/leave", current).catch(() => {});
   }
 
   async function copyRoomCode() {
-    if (!roomState?.code) return;
+    if (!session) return;
     try {
-      await navigator.clipboard.writeText(roomState.code);
+      await navigator.clipboard.writeText(session.code);
       els.copyNote.textContent = "房间码已复制";
-    } catch (_) {
-      els.copyNote.textContent = `请手动复制：${roomState.code}`;
+    } catch {
+      els.copyNote.textContent = "请手动复制 " + session.code;
     }
   }
 
-  function closeResult() {
-    if (els.gameDialog.open) els.gameDialog.close();
-    closeEvents();
-    saveSession(null);
-    roomState = null;
-    selectedLineId = null;
-    els.result.hidden = true;
-    showLobbyHome();
-  }
-
   function updateLiveTime() {
-    if (!roomState?.game) return;
+    if (!roomState?.game || !els.result.hidden) return;
     const serverNow = Date.now() + serverOffsetMs;
     const remaining = Math.max(0, roomState.game.deadlineAt - serverNow);
-    els.clock.textContent = formatTime(remaining);
-    roomState.players.forEach((player) => {
-      const card = els.scoreboard.querySelector(`[data-player-id="${player.id}"] .duel-player-time`);
-      if (!card) return;
-      const elapsed = player.finished
-        ? player.elapsedMs
-        : Math.max(0, Math.min(serverNow, roomState.game.deadlineAt) - roomState.game.startedAt);
+    els.clock.textContent = formatTime(Math.ceil(remaining / 1000) * 1000);
+    roomState.players.forEach((player, index) => {
+      const card = els.scoreboard.children[index].querySelector(".duel-player-time");
+      const elapsed = player.finished ? player.elapsedMs :
+        Math.min(serverNow, roomState.game.deadlineAt) - roomState.game.startedAt;
       card.textContent = formatTime(elapsed);
     });
   }
 
-  async function openLobby() {
-    els.nameInput.value = els.nameInput.value || restoredName();
+  function minimize() {
+    if (pending) return;
+    if (roomState?.status === "ended") return resetRoom();
+    stopConnection();
+    roomState = selectedLineId = null;
+    els.gameDialog.close();
+    els.lobbyDialog.close();
+  }
+
+  function openLobby() {
+    if (lobbyBusy) return openDialog(els.lobbyDialog);
     if (session) {
-      const resumed = await resumeRoom();
-      if (resumed) return;
+      networkStatus = "正在连接";
+      renderWaiting();
+      openDialog(els.lobbyDialog);
+      connect();
+    } else {
+      showLobbyHome();
+      openDialog(els.lobbyDialog);
+      if (!els.nameInput.value && !matchMedia("(pointer: coarse)").matches) els.nameInput.focus({ preventScroll: true });
     }
-    showLobbyHome();
-    openDialog(els.lobbyDialog);
-    window.setTimeout(() => els.nameInput.focus({ preventScroll: true }), 80);
   }
 
   els.openButton.addEventListener("click", openLobby);
-  els.createButton.addEventListener("click", createRoom);
-  els.joinButton.addEventListener("click", joinRoom);
+  els.startButton.addEventListener("click", openLobby);
+  els.createButton.addEventListener("click", () => enterRoom(false));
+  els.joinButton.addEventListener("click", () => enterRoom(true));
   els.roomCodeInput.addEventListener("input", () => {
     els.roomCodeInput.value = els.roomCodeInput.value.replace(/[^A-Za-z0-9]/g, "").toUpperCase();
   });
-  els.roomCodeInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter") joinRoom();
-  });
-  els.nameInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !els.roomCodeInput.value) createRoom();
-  });
+  for (const field of [els.nameInput, els.roomCodeInput]) {
+    field.addEventListener("keydown", event => {
+      if (!event.isComposing && event.key === "Enter") enterRoom(field === els.roomCodeInput || !!els.roomCodeInput.value);
+    });
+  }
   els.waitingRoomCode.addEventListener("click", copyRoomCode);
   els.leaveWaiting.addEventListener("click", leaveWaitingRoom);
   els.finishButton.addEventListener("click", finishDuel);
-  els.closeResult.addEventListener("click", closeResult);
-  els.gameDialog.addEventListener("cancel", (event) => event.preventDefault());
+  els.minimize.addEventListener("click", minimize);
+  els.closeResult.addEventListener("click", () => resetRoom());
+  els.lobbyDialog.addEventListener("close", () => {
+    if (!els.lobbyDialog.open && !roomState?.game && session) minimize();
+  });
+  els.gameDialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    minimize();
+  });
+  window.addEventListener("online", () => connection?.start());
+  window.addEventListener("pageshow", event => {
+    if (event.persisted && session && roomState?.status !== "ended" && (els.gameDialog.open || els.lobbyDialog.open)) {
+      stopConnection();
+      connect();
+    }
+  });
 
-  els.nameInput.value = restoredName();
-  saveSession(session);
+  restore();
+  if (session) openLobby();
   window.setInterval(updateLiveTime, 250);
 })();

@@ -4,7 +4,9 @@ const http = require("http");
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
-const { DUEL_SETS } = require("./duel-data");
+const { WebSocket, WebSocketServer } = require("ws");
+const { drawRound } = require("./duel-data");
+const levels = require("./duel-levels");
 
 const ROOT = __dirname;
 const HOST = process.env.HOST || "0.0.0.0";
@@ -16,18 +18,17 @@ const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const MAX_BODY_BYTES = 16 * 1024;
 
 const rooms = new Map();
-const eventStreams = new Map();
 
+const publicFiles = new Set([
+  "index.html", "styles.css", "app.js", "data.js", "metadata.js", "duel.js", "duel-levels.js", "duel-connection.js",
+  "assets/ink-mountains.png", "assets/bluegreen-landscape.png",
+  ...fs.readdirSync(ROOT).filter(file => /^data-poets-[a-z0-9-]+\.js$/.test(file))
+]);
 const mimeTypes = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
-  ".json": "application/json; charset=utf-8",
-  ".png": "image/png",
-  ".svg": "image/svg+xml",
-  ".ico": "image/x-icon",
-  ".txt": "text/plain; charset=utf-8",
-  ".md": "text/markdown; charset=utf-8"
+  ".png": "image/png"
 };
 
 function json(res, status, payload) {
@@ -39,47 +40,31 @@ function json(res, status, payload) {
   res.end(JSON.stringify(payload));
 }
 
-function readJson(req) {
-  return new Promise((resolve, reject) => {
-    let raw = "";
-    req.setEncoding("utf8");
-    req.on("data", (chunk) => {
-      raw += chunk;
-      if (Buffer.byteLength(raw, "utf8") > MAX_BODY_BYTES) {
-        reject(Object.assign(new Error("请求内容过大"), { status: 413 }));
-        req.destroy();
-      }
-    });
-    req.on("end", () => {
-      if (!raw) return resolve({});
-      try {
-        resolve(JSON.parse(raw));
-      } catch (_) {
-        reject(Object.assign(new Error("请求格式不正确"), { status: 400 }));
-      }
-    });
-    req.on("error", reject);
-  });
+function parseObject(raw) {
+  const data = JSON.parse(raw);
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid object");
+  return data;
+}
+
+async function readJson(req) {
+  let raw = "";
+  req.setEncoding("utf8");
+  for await (const chunk of req) {
+    raw += chunk;
+    if (Buffer.byteLength(raw) > MAX_BODY_BYTES) {
+      throw Object.assign(new Error("请求内容过大"), { status: 413 });
+    }
+  }
+  try {
+    return parseObject(raw || "{}");
+  } catch {
+    throw Object.assign(new Error("请求格式不正确"), { status: 400 });
+  }
 }
 
 function cleanName(value) {
-  return String(value || "")
-    .replace(/[<>\u0000-\u001f]/g, "")
-    .trim()
-    .slice(0, 12);
-}
-
-function shuffle(items) {
-  const result = [...items];
-  for (let index = result.length - 1; index > 0; index -= 1) {
-    const target = crypto.randomInt(index + 1);
-    [result[index], result[target]] = [result[target], result[index]];
-  }
-  return result;
-}
-
-function sample(items) {
-  return items[crypto.randomInt(items.length)];
+  if (typeof value !== "string") return "";
+  return Array.from(value.replace(/[<>\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, "").trim()).slice(0, 12).join("");
 }
 
 function makeRoomCode() {
@@ -97,27 +82,22 @@ function createPlayer(name) {
     token: crypto.randomBytes(24).toString("base64url"),
     name,
     score: 0,
-    joinedAt: Date.now(),
     finishedAt: null,
-    lastActionAt: null
+    receipts: new Map(),
+    sockets: new Set()
   };
 }
 
-function createGame() {
-  const set = sample(DUEL_SETS);
-  const familiar = shuffle(set.lines.filter((line) => line.familiar)).slice(0, 2);
-  const medium = shuffle(set.lines.filter((line) => !line.familiar)).slice(0, 8);
-  const selectedLines = shuffle([...familiar, ...medium]);
-  const authors = shuffle(set.authors).map((name, index) => ({ id: `author-${index + 1}`, name }));
+function createGame(difficulty) {
+  const { lines, authors } = drawRound(difficulty);
   const startedAt = Date.now();
   return {
-    setId: set.id,
-    title: set.title,
+    title: levels[difficulty - 1].label + " · " + lines.length + " 句",
     startedAt,
     deadlineAt: startedAt + ROUND_DURATION_MS,
     endedAt: null,
-    lines: selectedLines.map((line) => ({ id: line.id, text: line.text, answer: line.author, claimedBy: null, claimedAt: null })),
-    authors,
+    lines: lines.map(({ text, author }) => ({ id: crypto.randomUUID(), text, answer: author, claimedBy: null })),
+    authors: authors.map(name => ({ id: crypto.randomUUID(), name })),
     result: null
   };
 }
@@ -125,14 +105,10 @@ function createGame() {
 function authenticate(room, playerId, token) {
   if (!room) return null;
   const player = room.players.find((entry) => entry.id === playerId);
-  if (!player) return null;
+  if (!player || typeof token !== "string") return null;
   const expected = Buffer.from(player.token);
   const supplied = Buffer.from(String(token || ""));
   return supplied.length === expected.length && crypto.timingSafeEqual(expected, supplied) ? player : null;
-}
-
-function streamCount(roomCode, playerId) {
-  return eventStreams.get(roomCode)?.get(playerId)?.size || 0;
 }
 
 function publicState(room, selfPlayerId) {
@@ -141,6 +117,8 @@ function publicState(room, selfPlayerId) {
   return {
     code: room.code,
     status: room.status,
+    difficulty: room.difficulty,
+    revision: room.revision,
     serverNow: now,
     selfPlayerId,
     players: room.players.map((player) => ({
@@ -149,8 +127,7 @@ function publicState(room, selfPlayerId) {
       score: player.score,
       finished: Boolean(player.finishedAt),
       finishedAt: player.finishedAt,
-      elapsedMs: game ? Math.max(0, (player.finishedAt || Math.min(now, game.deadlineAt)) - game.startedAt) : 0,
-      connected: streamCount(room.code, player.id) > 0
+      elapsedMs: game ? Math.max(0, (player.finishedAt || Math.min(now, game.deadlineAt)) - game.startedAt) : 0
     })),
     game: game ? {
       title: game.title,
@@ -160,8 +137,7 @@ function publicState(room, selfPlayerId) {
       lines: game.lines.map((line) => ({
         id: line.id,
         text: line.text,
-        claimedBy: line.claimedBy,
-        claimedByName: room.players.find((player) => player.id === line.claimedBy)?.name || null
+        claimedBy: line.claimedBy
       })),
       authors: game.authors,
       result: game.result
@@ -169,242 +145,264 @@ function publicState(room, selfPlayerId) {
   };
 }
 
-function sendEvent(res, event, payload) {
-  res.write(`event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`);
+function send(ws, data) {
+  if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data));
 }
 
-function broadcast(room) {
-  const roomStreams = eventStreams.get(room.code);
-  if (!roomStreams) return;
-  roomStreams.forEach((responses, playerId) => {
-    responses.forEach((res) => sendEvent(res, "state", publicState(room, playerId)));
-  });
-}
-
-function startRoom(room) {
-  room.status = "active";
-  room.game = createGame();
+function publish(room, except) {
+  room.revision++;
   room.updatedAt = Date.now();
-  broadcast(room);
+  for (const player of room.players) {
+    for (const ws of player.sockets) {
+      if (ws !== except) send(ws, { type: "state", state: publicState(room, player.id) });
+    }
+  }
 }
 
-function endRoom(room, reason) {
-  if (room.status === "ended" || !room.game) return;
-  const now = Date.now();
-  room.players.forEach((player) => {
-    if (!player.finishedAt) player.finishedAt = now;
-  });
-  const ranked = [...room.players].sort((left, right) => {
-    if (right.score !== left.score) return right.score - left.score;
-    const leftTime = left.finishedAt - room.game.startedAt;
-    const rightTime = right.finishedAt - room.game.startedAt;
-    return leftTime - rightTime;
-  });
-  const sameScore = ranked[0].score === ranked[1].score;
-  const sameTime = ranked[0].finishedAt - room.game.startedAt === ranked[1].finishedAt - room.game.startedAt;
-  room.game.endedAt = now;
+function endRoom(room, reason, at) {
+  for (const player of room.players) player.finishedAt ??= at;
+  const [first, second] = [...room.players].sort((a, b) => b.score - a.score || a.finishedAt - b.finishedAt);
+  const sameScore = first.score === second.score;
+  const draw = sameScore && first.finishedAt === second.finishedAt;
+  room.game.endedAt = at;
   room.game.result = {
-    winnerPlayerId: sameScore && sameTime ? null : ranked[0].id,
-    reason: !sameScore ? "score" : sameTime ? "draw" : "time",
+    winnerPlayerId: draw ? null : first.id,
+    reason: draw ? "draw" : sameScore ? "time" : "score",
     endedBy: reason
   };
   room.status = "ended";
-  room.updatedAt = now;
-  broadcast(room);
+}
+
+function expireGame(room, now) {
+  if (room.status === "active" && now >= room.game.deadlineAt) {
+    endRoom(room, "timeout", room.game.deadlineAt);
+    publish(room);
+  }
+}
+
+function dropRoom(room) {
+  rooms.delete(room.code);
+  for (const player of room.players) {
+    for (const ws of player.sockets) ws.close(4004, "Room expired");
+  }
 }
 
 function finishExpiredRooms() {
   const now = Date.now();
-  rooms.forEach((room, code) => {
-    if (room.status === "active" && room.game && now >= room.game.deadlineAt) endRoom(room, "timeout");
+  for (const room of rooms.values()) {
+    expireGame(room, now);
     const idle = now - room.updatedAt;
-    if ((room.status === "waiting" && idle > WAITING_ROOM_TTL_MS) || (room.status === "ended" && idle > ENDED_ROOM_TTL_MS)) {
-      const streams = eventStreams.get(code);
-      streams?.forEach((responses) => responses.forEach((res) => res.end()));
-      eventStreams.delete(code);
-      rooms.delete(code);
-    }
-  });
+    if ((room.status === "waiting" && idle > WAITING_ROOM_TTL_MS) ||
+        (room.status === "ended" && idle > ENDED_ROOM_TTL_MS)) dropRoom(room);
+  }
 }
 
-function roomFromPath(pathname) {
-  const match = pathname.match(/^\/api\/rooms\/([A-Z2-9]{6})\/(join|state|events|answer|finish|leave)$/);
-  return match ? { code: match[1], action: match[2] } : null;
+// Both transports run the same synchronous check and commit without an intervening await.
+// Cache just the verdict, never the old score snapshot, when a lost ACK is retried over HTTP.
+function perform(room, player, action, body, ws) {
+  const now = Date.now();
+  expireGame(room, now);
+  const reply = (status, data) => ({ status, ...data, state: publicState(room, player.id) });
+  if (action === "state") return reply(200);
+  if (action === "leave" && room.status === "waiting") {
+    dropRoom(room);
+    return { status: 200, ok: true };
+  }
+  const { requestId, lineId, authorId } = body;
+  if (requestId !== undefined && (typeof requestId !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(requestId))) {
+    return reply(400, { error: "请求编号无效" });
+  }
+  const prior = player.receipts.get(requestId);
+  if (prior) {
+    if (prior.action !== action || prior.lineId !== lineId || prior.authorId !== authorId) {
+      return reply(409, { error: "请求编号已使用" });
+    }
+    return reply(200, prior.verdict);
+  }
+  if (room.status !== "active") return reply(409, { error: room.game ? "本局已经结束" : "对手还未加入" });
+  if (player.finishedAt) return reply(409, { error: "你已经结束作答" });
+  let verdict = { ok: true };
+  if (action === "answer") {
+    const line = room.game.lines.find(entry => entry.id === lineId);
+    const author = room.game.authors.find(entry => entry.id === authorId);
+    if (!line || !author) return reply(400, { error: "请选择诗句和作者" });
+    if (line.claimedBy) return reply(409, { error: "这句已被抢答" });
+    const correct = line.answer === author.name;
+    verdict = { correct, delta: correct ? 2 : -1 };
+    player.score += verdict.delta;
+    if (correct) line.claimedBy = player.id;
+    if (room.game.lines.every(entry => entry.claimedBy)) endRoom(room, "all-claimed", now);
+  } else if (action === "finish" || action === "leave") {
+    player.finishedAt = now;
+    if (room.players.every(entry => entry.finishedAt)) endRoom(room, "players-finished", now);
+  } else {
+    return reply(400, { error: "操作无效" });
+  }
+  if (requestId) {
+    const receipts = player.receipts;
+    if (receipts.size >= 1024) receipts.delete(receipts.keys().next().value);
+    receipts.set(requestId, { action, lineId, authorId, verdict });
+  }
+  publish(room, ws);
+  return reply(200, verdict);
 }
 
 function serveStatic(req, res, pathname) {
   if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, { error: "不支持此请求方式" });
-  let decoded;
-  try {
-    decoded = decodeURIComponent(pathname === "/" ? "/index.html" : pathname);
-  } catch (_) {
-    return json(res, 400, { error: "路径格式不正确" });
-  }
-  const relative = path.normalize(decoded).replace(/^([/\\])+/, "");
-  const filePath = path.resolve(ROOT, relative);
-  const denied = new Set(["server.js", "duel-data.js", "render.yaml", "package-lock.json"]);
-  if (!filePath.startsWith(`${ROOT}${path.sep}`) || denied.has(relative) || relative.startsWith(`work${path.sep}`) || relative.startsWith(`outputs${path.sep}`)) {
-    return json(res, 404, { error: "页面不存在" });
-  }
-  fs.stat(filePath, (error, stat) => {
-    if (error || !stat.isFile()) return json(res, 404, { error: "页面不存在" });
-    const extension = path.extname(filePath).toLowerCase();
+  const file = pathname === "/" ? "index.html" : pathname.slice(1);
+  if (!publicFiles.has(file)) return json(res, 404, { error: "页面不存在" });
+  const extension = path.extname(file);
+  const filePath = path.join(ROOT, file);
+  const stream = fs.createReadStream(filePath);
+  stream.on("error", () => {
+    if (!res.headersSent) json(res, 404, { error: "页面不存在" });
+    else res.destroy();
+  });
+  stream.on("open", () => {
     res.writeHead(200, {
-      "Content-Type": mimeTypes[extension] || "application/octet-stream",
+      "Content-Type": mimeTypes[extension],
       "Cache-Control": extension === ".png" ? "public, max-age=86400" : "no-cache",
       "X-Content-Type-Options": "nosniff",
       "Referrer-Policy": "same-origin"
     });
-    if (req.method === "HEAD") return res.end();
-    fs.createReadStream(filePath).pipe(res);
+    if (req.method === "HEAD") {
+      stream.destroy();
+      res.end();
+    } else {
+      res.on("close", () => stream.destroy());
+      stream.pipe(res);
+    }
   });
 }
 
-async function handleApi(req, res, url) {
-  if (req.method === "GET" && url.pathname === "/healthz") return json(res, 200, { ok: true, rooms: rooms.size });
+function seat(room, player) {
+  return { code: room.code, playerId: player.id, token: player.token, state: publicState(room, player.id) };
+}
 
-  if (req.method === "POST" && url.pathname === "/api/rooms") {
-    const body = await readJson(req);
+async function handleApi(req, res, pathname) {
+  if (req.method === "GET" && pathname === "/healthz") return json(res, 200, { ok: true, rooms: rooms.size });
+  if (req.method !== "POST") return json(res, 405, { error: "不支持此请求方式" });
+  const route = pathname.match(/^\/api\/rooms\/([A-Z2-9]{6})\/(join|state|answer|finish|leave)$/);
+  if (!route && pathname !== "/api/rooms") return json(res, 404, { error: "接口不存在" });
+  const body = await readJson(req);
+  if (!route) {
     const name = cleanName(body.name);
+    const difficulty = body.difficulty === undefined ? 2 : body.difficulty;
     if (!name) return json(res, 400, { error: "请先填写你的称呼" });
+    if (!Number.isInteger(difficulty) || !levels[difficulty - 1]) return json(res, 400, { error: "请选择难度" });
     const code = makeRoomCode();
     const player = createPlayer(name);
-    const room = { code, status: "waiting", players: [player], game: null, createdAt: Date.now(), updatedAt: Date.now() };
+    const room = { code, difficulty, status: "waiting", revision: 0, players: [player], game: null, updatedAt: Date.now() };
     rooms.set(code, room);
-    return json(res, 201, { code, playerId: player.id, token: player.token, state: publicState(room, player.id) });
+    return json(res, 201, seat(room, player));
   }
-
-  const route = roomFromPath(url.pathname);
-  if (!route) return json(res, 404, { error: "接口不存在" });
-  const room = rooms.get(route.code);
-  if (!room) return json(res, 404, { error: "房间不存在或已经失效" });
-
-  if (route.action === "join" && req.method === "POST") {
-    if (room.status !== "waiting" || room.players.length >= 2) return json(res, 409, { error: "房间已经开始或人数已满" });
-    const body = await readJson(req);
+  // Recheck capacity after reading the body so simultaneous joins can't add a third player.
+  const [, code, action] = route;
+  const room = rooms.get(code);
+  if (!room) return json(res, 404, { error: "房间不存在或已失效" });
+  if (action === "join") {
+    if (room.status !== "waiting" || room.players.length !== 1) return json(res, 409, { error: "房间人数已满" });
     let name = cleanName(body.name);
     if (!name) return json(res, 400, { error: "请先填写你的称呼" });
-    if (room.players.some((player) => player.name === name)) name = `${name.slice(0, 10)}·二`;
+    if (name === room.players[0].name) name = Array.from(name).slice(0, 9).join("") + "·二";
     const player = createPlayer(name);
+    room.game = createGame(room.difficulty);
     room.players.push(player);
-    room.updatedAt = Date.now();
-    startRoom(room);
-    return json(res, 200, { code: room.code, playerId: player.id, token: player.token, state: publicState(room, player.id) });
+    room.status = "active";
+    publish(room);
+    return json(res, 200, seat(room, player));
   }
-
-  if (route.action === "events" && req.method === "GET") {
-    const player = authenticate(room, url.searchParams.get("playerId"), url.searchParams.get("token"));
-    if (!player) return json(res, 401, { error: "房间身份已经失效" });
-    res.writeHead(200, {
-      "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
-      "Connection": "keep-alive",
-      "X-Accel-Buffering": "no"
-    });
-    res.write("retry: 1800\n\n");
-    if (!eventStreams.has(room.code)) eventStreams.set(room.code, new Map());
-    const roomStreams = eventStreams.get(room.code);
-    if (!roomStreams.has(player.id)) roomStreams.set(player.id, new Set());
-    roomStreams.get(player.id).add(res);
-    sendEvent(res, "state", publicState(room, player.id));
-    broadcast(room);
-    req.on("close", () => {
-      roomStreams.get(player.id)?.delete(res);
-      if (!roomStreams.get(player.id)?.size) roomStreams.delete(player.id);
-      if (!roomStreams.size) eventStreams.delete(room.code);
-    });
-    return;
-  }
-
-  if (route.action === "state" && req.method === "GET") {
-    const player = authenticate(room, url.searchParams.get("playerId"), url.searchParams.get("token"));
-    if (!player) return json(res, 401, { error: "房间身份已经失效" });
-    return json(res, 200, { state: publicState(room, player.id) });
-  }
-
-  if (["answer", "finish", "leave"].includes(route.action) && req.method === "POST") {
-    const body = await readJson(req);
-    const player = authenticate(room, body.playerId, body.token);
-    if (!player) return json(res, 401, { error: "房间身份已经失效" });
-
-    if (route.action === "leave") {
-      if (room.status === "waiting") {
-        room.players = room.players.filter((entry) => entry.id !== player.id);
-        room.updatedAt = Date.now();
-        if (!room.players.length) {
-          eventStreams.get(room.code)?.forEach((responses) => responses.forEach((stream) => stream.end()));
-          eventStreams.delete(room.code);
-          rooms.delete(room.code);
-        } else broadcast(room);
-      } else if (room.status === "active" && !player.finishedAt) {
-        player.finishedAt = Date.now();
-        room.updatedAt = Date.now();
-        if (room.players.every((entry) => entry.finishedAt)) endRoom(room, "players-finished");
-        else broadcast(room);
-      }
-      return json(res, 200, { ok: true });
-    }
-
-    if (room.status !== "active" || !room.game) return json(res, 409, { error: "本局已经结束", state: publicState(room, player.id) });
-    if (Date.now() >= room.game.deadlineAt) {
-      endRoom(room, "timeout");
-      return json(res, 409, { error: "本局时间已到", state: publicState(room, player.id) });
-    }
-    if (player.finishedAt) return json(res, 409, { error: "你已经结束作答", state: publicState(room, player.id) });
-
-    if (route.action === "finish") {
-      player.finishedAt = Date.now();
-      room.updatedAt = Date.now();
-      if (room.players.every((entry) => entry.finishedAt)) endRoom(room, "players-finished");
-      else broadcast(room);
-      return json(res, 200, { state: publicState(room, player.id) });
-    }
-
-    const line = room.game.lines.find((entry) => entry.id === body.lineId);
-    const author = room.game.authors.find((entry) => entry.id === body.authorId);
-    if (!line || !author) return json(res, 400, { error: "请选择一句诗词和一位作者" });
-    if (line.claimedBy) return json(res, 409, { error: "这句已经被对手抢先答出", state: publicState(room, player.id) });
-    const correct = line.answer === author.name;
-    const delta = correct ? 2 : -1;
-    player.score += delta;
-    player.lastActionAt = Date.now();
-    if (correct) {
-      line.claimedBy = player.id;
-      line.claimedAt = Date.now();
-    }
-    room.updatedAt = Date.now();
-    if (room.game.lines.every((entry) => entry.claimedBy)) endRoom(room, "all-claimed");
-    else broadcast(room);
-    return json(res, 200, { correct, delta, state: publicState(room, player.id) });
-  }
-
-  return json(res, 405, { error: "不支持此请求方式" });
+  const player = authenticate(room, body.playerId, body.token);
+  if (!player) return json(res, 401, { error: "房间身份已失效" });
+  const result = perform(room, player, action, body);
+  return json(res, result.status, result);
 }
 
 const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   try {
-    if (url.pathname.startsWith("/api/") || url.pathname === "/healthz") return await handleApi(req, res, url);
-    return serveStatic(req, res, url.pathname);
+    const { pathname } = new URL(req.url, "http://localhost");
+    if (pathname.startsWith("/api/") || pathname === "/healthz") await handleApi(req, res, pathname);
+    else serveStatic(req, res, pathname);
   } catch (error) {
-    if (!res.headersSent) json(res, error.status || 500, { error: error.status ? error.message : "服务器暂时遇到问题" });
-    else res.end();
+    if (res.headersSent) return res.end();
+    const status = error.status || (error.code === "ERR_INVALID_URL" ? 400 : 500);
+    json(res, status, { error: error.status ? error.message : "无法完成请求" });
   }
 });
 
-const maintenanceTimer = setInterval(finishExpiredRooms, 1000);
-maintenanceTimer.unref();
-const heartbeatTimer = setInterval(() => {
-  eventStreams.forEach((roomStreams) => roomStreams.forEach((responses) => responses.forEach((res) => res.write(": heartbeat\n\n"))));
+const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_BODY_BYTES, perMessageDeflate: false });
+server.on("upgrade", (req, socket, head) => {
+  const { origin, host } = req.headers;
+  if (req.url !== "/ws" || (origin && origin !== "https://" + host && origin !== "http://" + host)) {
+    return socket.destroy();
+  }
+  socket.setNoDelay(true);
+  wss.handleUpgrade(req, socket, head, ws => wss.emit("connection", ws));
+});
+
+wss.on("connection", ws => {
+  let room;
+  let player;
+  ws.alive = true;
+  const authTimer = setTimeout(() => ws.terminate(), 10000);
+  ws.on("pong", () => { ws.alive = true; });
+  ws.on("error", () => ws.terminate());
+  ws.on("close", () => {
+    clearTimeout(authTimer);
+    player?.sockets.delete(ws);
+  });
+  ws.on("message", (raw, binary) => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    let msg;
+    try {
+      if (binary) throw new Error();
+      msg = parseObject(raw.toString());
+    } catch {
+      return ws.close(1007, "Invalid message");
+    }
+    if (!player) {
+      // Authenticate once, in the first frame. Keep room credentials out of request URLs.
+      room = rooms.get(msg.code);
+      player = msg.type === "auth" && authenticate(room, msg.playerId, msg.token);
+      if (!player) {
+        player = null;
+        return ws.close(4001, "Invalid session");
+      }
+      clearTimeout(authTimer);
+      expireGame(room, Date.now());
+      if (player.sockets.size >= 3) player.sockets.values().next().value.close(4003, "Session moved");
+      player.sockets.add(ws);
+      return send(ws, { type: "state", state: publicState(room, player.id) });
+    }
+    if ((msg.type !== "answer" && msg.type !== "finish") || !msg.requestId) return ws.close(1008, "Invalid action");
+    const result = perform(room, player, msg.type, msg, ws);
+    send(ws, { type: "result", requestId: msg.requestId, ...result });
+  });
+});
+
+const maintenance = setInterval(finishExpiredRooms, 1000);
+const heartbeat = setInterval(() => {
+  for (const ws of wss.clients) {
+    if (!ws.alive) ws.terminate();
+    else {
+      ws.alive = false;
+      ws.ping();
+    }
+  }
 }, 15000);
-heartbeatTimer.unref();
-
-server.listen(PORT, HOST, () => {
-  console.log(`识君网站已启动：http://localhost:${PORT}`);
+maintenance.unref();
+heartbeat.unref();
+server.on("close", () => {
+  clearInterval(maintenance);
+  clearInterval(heartbeat);
 });
 
-process.on("SIGTERM", () => {
-  clearInterval(maintenanceTimer);
-  clearInterval(heartbeatTimer);
-  server.close(() => process.exit(0));
-});
+if (require.main === module) {
+  server.listen(PORT, HOST, () => console.log("识君网站已启动 http://localhost:" + server.address().port));
+  process.on("SIGTERM", () => {
+    for (const ws of wss.clients) ws.close(1001, "Restarting");
+    server.close(() => process.exit(0));
+  });
+}
+
+module.exports = { server, rooms, finishExpiredRooms };

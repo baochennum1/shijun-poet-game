@@ -6,9 +6,12 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node work/validate-data.cjs && node work/validate-duel-data.cjs"
+    "test": "node --test test/*.test.cjs"
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "8.23.2"
   }
 }
