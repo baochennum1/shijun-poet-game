@@ -52,6 +52,7 @@ class DuelConnection {
       if (data.type === "state" && data.state) {
         clearTimeout(this.handshake);
         clearTimeout(this.pollTimer);
+        this.pollTimer = null;
         this.ready = true;
         this.backoff = 800;
         this.onStatus("");
@@ -87,6 +88,7 @@ class DuelConnection {
   }
 
   reconnect() {
+    if (this.closed) return;
     this.onStatus("正在重连");
     if (!this.pollTimer && !this.polling) this.poll();
     clearTimeout(this.retryTimer);
@@ -102,8 +104,8 @@ class DuelConnection {
   }
 
   async poll() {
-    if (this.closed || this.ready || this.polling) return;
     this.pollTimer = null;
+    if (this.closed || this.ready || this.polling) return;
     this.polling = true;
     try {
       const data = await this.post({ type: "state" });
