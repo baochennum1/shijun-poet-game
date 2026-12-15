@@ -354,6 +354,8 @@
     "班婕妤": ["秋扇见捐", "汉代宫怨典故"],
     "王粲": ["登楼作赋", "杜甫用典"],
     "陈琳": ["檄愈头风", "建安文坛典故"],
+    "徐干": ["时有齐气", "曹丕《典论·论文》"],
+    "应玚": ["美志不遂", "曹丕《与吴质书》"],
     "阴铿": ["颇学阴何", "杜甫诗句"],
     "何逊": ["颇学阴何", "杜甫诗句"],
     "皎然": ["诗式立论", "古代诗论名篇"],
@@ -365,6 +367,32 @@
     "李梦阳": ["前七子", "明代文学群体称谓"],
     "何景明": ["前七子", "明代文学群体称谓"],
     "厉鹗": ["浙西词派", "清代词派称谓"]
+  };
+
+  const quotationHints = {
+    "刘桢": ["亭亭山上松", "《赠从弟》其二"],
+    "阮瑀": ["后母憎孤儿", "《驾出北郭门行》"],
+    "李颀": ["年年战骨埋荒外", "《古从军行》"],
+    "储光羲": ["潭清疑水浅", "《钓鱼湾》"],
+    "皇甫冉": ["莺啼燕语报新年", "《春思》"],
+    "韩翃": ["春城无处不飞花", "《寒食》"],
+    "李冶": ["人道海水深", "《相思怨》"],
+    "顾况": ["玉楼天半起笙歌", "《宫词五首》其二"],
+    "张祜": ["故国三千里", "《宫词》"],
+    "皮日休": ["若无水殿龙舟事", "《汴河怀古》其二"],
+    "罗隐": ["今朝有酒今朝醉", "《自遣》"],
+    "杜荀鹤": ["任是深山更深处", "《山中寡妇》"],
+    "聂夷中": ["二月卖新丝", "《咏田家》"],
+    "王禹偁": ["马穿山径菊初黄", "《村行》"],
+    "张舜民": ["回首夕阳红尽处", "《卖花声·题岳阳楼》"],
+    "李之仪": ["日日思君不见君", "《卜算子·我住长江头》"],
+    "晁补之": ["开时似雪", "《盐角儿·亳社观梅》"],
+    "周紫芝": ["梧桐叶上三更雨", "《鹧鸪天·一点残红欲尽时》"],
+    "张元干": ["梦绕神州路", "《贺新郎·送胡邦衡待制赴新州》"],
+    "韩元吉": ["凝碧旧池头", "《好事近·汴京赐宴闻教坊乐有感》"],
+    "刘过": ["欲买桂花同载酒", "《唐多令·芦叶满汀洲》"],
+    "刘辰翁": ["想故国、高台月明", "《柳梢青·春感》"],
+    "张炎": ["接叶巢莺", "《高阳台·西湖春感》"]
   };
 
   const workQuantityBands = {
@@ -396,6 +424,8 @@
   function getDifficultyHint(person, styleTags) {
     const override = difficultyHintOverrides[person.name];
     if (override) return { text: override[0], source: override[1], kind: "allusion" };
+    const quote = quotationHints[person.name];
+    if (quote) return { text: quote[0], source: quote[1], kind: "quotation" };
     const clueTexts = person.clues
       .filter((clue) => clue.tier >= 5 && clue.tier <= 7)
       .sort((a, b) => b.tier - a.tier)
@@ -407,13 +437,13 @@
       const quotes = [...text.matchAll(/[“「『]([^”」』]{4,24})[”」』]/g)].map((match) => match[1]);
       for (const quote of quotes) {
         const phrase = quote.split(/[，。；、！？]/).map((part) => part.trim()).find((part) => part.length >= 4 && part.length <= 10);
-        if (safe(phrase)) return { text: phrase, source: "本人的代表诗句", kind: "quotation" };
+        if (safe(phrase)) return { text: phrase, source: "相关引文", kind: "quotation" };
       }
     }
 
     for (const text of clueTexts) {
       const title = text.match(/《([^》]{2,10})》/)?.[1];
-      if (safe(title)) return { text: `《${title}》`, source: "本人的代表作品", kind: "work" };
+      if (safe(title)) return { text: `《${title}》`, source: "相关作品", kind: "work" };
     }
 
     return {
@@ -430,7 +460,15 @@
     return 3;
   }
 
+  const primarySources = {
+    "苏轼": ["苏轼《自题金山画像》", "https://zh.wikisource.org/zh-hans/自題金山畫像"],
+    "秦观": ["《宋史》卷四百四十四《秦观传》", "https://zh.wikisource.org/zh-hans/宋史/卷444"],
+    "徐干": ["曹丕《典论·论文》", "https://zh.wikisource.org/zh-hans/典論/論文"],
+    "应玚": ["曹丕《与吴质书》", "https://zh.wikisource.org/zh-hans/又與吳質書"]
+  };
+
   window.LITERATI.forEach((person) => {
+    if (primarySources[person.name]) person.sources.unshift(primarySources[person.name]);
     const overrides = profileOverrides[person.name] || {};
     const forms = overrides.forms || getForms(person);
     const roles = overrides.roles || getRoles(person);

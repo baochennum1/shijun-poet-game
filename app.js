@@ -26,7 +26,6 @@
     personOptions: document.querySelector("#personOptions"),
     feedback: document.querySelector("#guessFeedback"),
     submit: document.querySelector("#submitGuess"),
-    historyWrap: document.querySelector("#guessHistoryWrap"),
     history: document.querySelector("#guessHistory"),
     guessUseCount: document.querySelector("#guessUseCount"),
     giveUp: document.querySelector("#giveUpButton"),
@@ -96,9 +95,7 @@
   let revealedCount = 1;
   let hintUseCount = 0;
   let attemptCount = 0;
-  let guesses = [];
-  let guessKeys = [];
-  let comparisons = [];
+  const guessKeys = new Set();
   let recentIds = [];
   let roundFinished = false;
   let hintPhraseRevealed = false;
@@ -228,17 +225,19 @@
       .split("")
       .map((char) => commonTraditional[char] || char)
       .join("")
-      .replace(/[·•\s　_—\-，。！？,.!?“”‘’'"《》〈〉]/g, "")
+      .replace(/[·•‧・…⋅∙●○\s　_—\-，。！？,.!?“”‘’'"《》〈〉]/g, "")
       .replace(/先生$|居士$|诗人$|词人$/g, "");
   }
 
-  function acceptedAnswers(person) {
-    return [person.name, ...(person.aliases || [])].map(normalizeAnswer);
-  }
-
-  function resolvePerson(value) {
-    const normalized = normalizeAnswer(value);
-    return people.find((person) => acceptedAnswers(person).includes(normalized)) || null;
+  // 保留同一字号的所有人选，避免按题库顺序误判。
+  const answerIndex = new Map();
+  for (const person of people) {
+    const keys = new Set([person.name, ...(person.aliases || [])].map(normalizeAnswer));
+    for (const key of keys) {
+      if (!key) continue;
+      if (!answerIndex.has(key)) answerIndex.set(key, []);
+      answerIndex.get(key).push(person);
+    }
   }
 
   function updateStatsView() {
@@ -247,15 +246,25 @@
     els.solved.textContent = stats.solved;
   }
 
-  // Keep the original titles in the source data. Use parentheses for subtitles on screen.
-  function displayTitle(text) {
-    return text
-      .replace(/《(晋书|宋书|旧唐书|新唐书|宋史|新五代史|史记|典论)·([^》]+)》/g, "《$1》中的《$2》")
-      .replace(/《([^《》·]+)·([^《》]+)》/g, "《$1（$2）》");
-  }
-
   function displayEra(person) {
     return person.era === "三国·魏" ? "曹魏" : person.era;
+  }
+
+  // 让题名中的间隔号和前后两个字一起换行，保留原文，方便复制。
+  function setLiteraryText(element, text) {
+    if (element.textContent === text) return;
+    if (!text.includes("·")) {
+      element.textContent = text;
+      return;
+    }
+    const parts = text.split(/([^\s《》·]·[^\s《》·])/u);
+    element.replaceChildren(...parts.map((part, index) => {
+      if (index % 2 === 0) return part;
+      const group = document.createElement("span");
+      group.className = "title-join";
+      group.textContent = part;
+      return group;
+    }));
   }
 
   function updateDifficultyBadge() {
@@ -277,8 +286,8 @@
       els.eraBadge.textContent = `本题难度 ${difficultyLabels[level]}`;
       els.eraBadge.classList.add(`difficulty-${level}`);
       if (level > 1) {
-        els.clueDifficultyPhrase.textContent = displayTitle(currentPerson.difficultyHint);
-        els.clueDifficultySource.textContent = "出处 " + displayTitle(currentPerson.difficultyHintSource);
+        setLiteraryText(els.clueDifficultyPhrase, currentPerson.difficultyHint);
+        setLiteraryText(els.clueDifficultySource, "出处 " + currentPerson.difficultyHintSource);
         els.clueDifficultyHint.hidden = false;
         els.clueHintRevealButton.hidden = hintPhraseRevealed;
         els.clueHintRevealed.hidden = !hintPhraseRevealed;
@@ -291,8 +300,8 @@
       els.attributeCapBadge.textContent = `本题难度 ${difficultyLabels[level]}`;
       els.attributeCapBadge.classList.add(`difficulty-${level}`);
       if (level > 1) {
-        els.attributeDifficultyPhrase.textContent = displayTitle(currentPerson.difficultyHint);
-        els.attributeDifficultySource.textContent = "出处 " + displayTitle(currentPerson.difficultyHintSource);
+        setLiteraryText(els.attributeDifficultyPhrase, currentPerson.difficultyHint);
+        setLiteraryText(els.attributeDifficultySource, "出处 " + currentPerson.difficultyHintSource);
         els.attributeDifficultyHint.hidden = false;
         els.attributeHintRevealButton.hidden = hintPhraseRevealed;
         els.attributeHintRevealed.hidden = !hintPhraseRevealed;
@@ -320,20 +329,17 @@
     els.progressTrack.setAttribute("aria-label", `已展示 ${revealedCount} 条，共 ${MAX_CLUES} 条线索`);
   }
 
-  function renderClues() {
-    els.clueList.innerHTML = "";
-    roundClues.slice(0, revealedCount).forEach((clue, index) => {
-      const card = document.createElement("article");
-      card.className = `clue-card${index === revealedCount - 1 ? " newest" : ""}`;
-      card.style.animationDelay = `${Math.min(index * 35, 140)}ms`;
-      const clueNumber = document.createElement("span");
-      clueNumber.className = "clue-number";
-      clueNumber.textContent = index + 1;
-      const clueText = document.createElement("p");
-      clueText.textContent = displayTitle(clue.text);
-      card.append(clueNumber, clueText);
-      els.clueList.appendChild(card);
-    });
+  function appendClue() {
+    els.clueList.lastElementChild?.classList.remove("newest");
+    const card = document.createElement("article");
+    card.className = "clue-card newest";
+    const clueNumber = document.createElement("span");
+    clueNumber.className = "clue-number";
+    clueNumber.textContent = revealedCount;
+    const clueText = document.createElement("p");
+    setLiteraryText(clueText, roundClues[revealedCount - 1].text);
+    card.append(clueNumber, clueText);
+    els.clueList.appendChild(card);
     els.clueCount.textContent = revealedCount;
     els.hintUseCount.textContent = hintUseCount;
     els.nextClueNote.hidden = false;
@@ -342,17 +348,6 @@
     els.nextClueButton.lastElementChild.hidden = revealedCount >= MAX_CLUES;
     updateDifficultyBadge();
     buildProgress();
-  }
-
-  function renderHistory() {
-    els.history.innerHTML = "";
-    guesses.forEach((guess) => {
-      const tag = document.createElement("span");
-      tag.textContent = guess.replace(/[·•‧・…⋅∙●○]/g, "");
-      els.history.appendChild(tag);
-    });
-    els.guessUseCount.textContent = attemptCount;
-    els.historyWrap.hidden = false;
   }
 
   function renderMode() {
@@ -390,9 +385,9 @@
     revealedCount = 1;
     hintUseCount = 0;
     attemptCount = 0;
-    guesses = [];
-    guessKeys = [];
-    comparisons = [];
+    guessKeys.clear();
+    els.guessUseCount.textContent = 0;
+    els.history.replaceChildren();
     roundFinished = false;
     hintPhraseRevealed = false;
     stats.round += 1;
@@ -409,15 +404,17 @@
     els.giveUp.disabled = false;
     els.giveUp.hidden = false;
     els.finishedActions.hidden = true;
-    els.compareTable.innerHTML = "";
+    els.compareTable.replaceChildren();
     renderMode();
+    els.comparePanel.hidden = gameMode !== "attribute";
     if (gameMode === "clue") {
-      els.comparePanel.hidden = true;
-      renderClues();
+      appendClue();
     } else {
-      renderComparisons();
+      const empty = document.createElement("div");
+      empty.className = "compare-empty";
+      empty.textContent = "猜一位文人，这里会显示对比结果";
+      els.compareTable.appendChild(empty);
     }
-    renderHistory();
     updateStatsView();
 
     window.setTimeout(() => els.input.focus({ preventScroll: true }), 100);
@@ -427,7 +424,7 @@
     if (gameMode !== "clue" || roundFinished || revealedCount >= MAX_CLUES) return;
     revealedCount += 1;
     hintUseCount += 1;
-    renderClues();
+    appendClue();
     playTone("tap");
     els.feedback.textContent = "";
     const newest = els.clueList.lastElementChild;
@@ -537,64 +534,53 @@
     row.appendChild(cell);
   }
 
-  function renderComparisons() {
-    els.compareTable.innerHTML = "";
-    if (!comparisons.length) {
-      if (gameMode === "attribute") {
-        const empty = document.createElement("div");
-        empty.className = "compare-empty";
-        empty.textContent = "猜一位文人，这里会显示对比结果";
-        els.compareTable.appendChild(empty);
-        els.comparePanel.hidden = false;
-      } else {
-        els.comparePanel.hidden = true;
-      }
-      return;
+  const headings = ["你猜的人", "朝代", "时期", "作品类型", "传世作品数", "擅长体裁", "身份", "生平经历", "创作特点"];
+
+  function appendComparison(guessed) {
+    let header = els.compareTable.querySelector(".header");
+    if (!header) {
+      header = document.createElement("div");
+      header.className = "compare-row header";
+      headings.forEach((label) => {
+        const span = document.createElement("span");
+        span.textContent = label;
+        header.appendChild(span);
+      });
+      els.compareTable.replaceChildren(header);
     }
 
-    const header = document.createElement("div");
-    header.className = "compare-row header";
-    const headings = ["你猜的人", "朝代", "时期", "作品类型", "传世作品数", "擅长体裁", "身份", "生平经历", "创作特点"];
-    headings.forEach((label) => {
-      const span = document.createElement("span");
-      span.textContent = label;
-      header.appendChild(span);
-    });
-    els.compareTable.appendChild(header);
+    const row = document.createElement("div");
+    row.className = "compare-row";
+    const name = document.createElement("div");
+    name.className = "compare-name";
+    name.textContent = guessed.name;
+    row.appendChild(name);
 
-    [...comparisons].reverse().forEach((guessed) => {
-      const row = document.createElement("div");
-      row.className = "compare-row";
-      const name = document.createElement("div");
-      name.className = "compare-name";
-      name.textContent = guessed.name;
-      row.appendChild(name);
-
-      const time = eraDirection(guessed, currentPerson);
-      const dynastyStatus = guessed.eraGroup === currentPerson.eraGroup
-        ? "exact"
-        : Math.abs(Number(guessed.eraRank) - Number(currentPerson.eraRank)) <= 1.5 ? "near" : "miss";
-      setCell(row, guessed.eraGroup, dynastyStatus);
-      setCell(row, displayEra(guessed), time.status, time.detail);
-      setTagCell(row, guessed.forms, currentPerson.forms, "forms", "文章");
-      setQuantityCell(row, guessed, currentPerson);
-      setTagCell(row, guessed.specialties || guessed.forms, currentPerson.specialties, "specialties", "文章");
-      setTagCell(row, guessed.roles, currentPerson.roles, "roles", "文人");
-      setTagCell(row, guessed.careerTags, currentPerson.careerTags, "careerTags", "文士生涯");
-      setTagCell(row, guessed.styleTags, currentPerson.styleTags, "styleTags", "抒情");
-      Array.from(row.children).forEach((cell, index) => { cell.dataset.heading = headings[index]; });
-      els.compareTable.appendChild(row);
-    });
-    els.comparePanel.hidden = false;
+    const time = eraDirection(guessed, currentPerson);
+    const dynastyStatus = guessed.eraGroup === currentPerson.eraGroup
+      ? "exact"
+      : Math.abs(Number(guessed.eraRank) - Number(currentPerson.eraRank)) <= 1.5 ? "near" : "miss";
+    setCell(row, guessed.eraGroup, dynastyStatus);
+    setCell(row, displayEra(guessed), time.status, time.detail);
+    setTagCell(row, guessed.forms, currentPerson.forms, "forms", "文章");
+    setQuantityCell(row, guessed, currentPerson);
+    setTagCell(row, guessed.specialties || guessed.forms, currentPerson.specialties, "specialties", "文章");
+    setTagCell(row, guessed.roles, currentPerson.roles, "roles", "文人");
+    setTagCell(row, guessed.careerTags, currentPerson.careerTags, "careerTags", "文士生涯");
+    setTagCell(row, guessed.styleTags, currentPerson.styleTags, "styleTags", "抒情");
+    Array.from(row.children).forEach((cell, index) => { cell.dataset.heading = headings[index]; });
+    header.after(row);
   }
 
   function wrongGuess(value, guessedPerson, identity) {
-    const cleanValue = value.trim();
-    guesses.push(cleanValue);
-    guessKeys.push(identity);
-    if (gameMode === "attribute" && guessedPerson) comparisons.push(guessedPerson);
-    renderHistory();
-    if (gameMode === "attribute") renderComparisons();
+    guessKeys.add(identity);
+    if (gameMode === "attribute") {
+      appendComparison(guessedPerson);
+    } else {
+      const tag = document.createElement("span");
+      tag.textContent = value.trim().replace(/[·•‧・…⋅∙●○]/g, "");
+      els.history.appendChild(tag);
+    }
     updateDifficultyBadge();
     playTone("wrong");
     if (gameMode === "attribute") {
@@ -619,14 +605,20 @@
       return;
     }
 
-    const guessedPerson = resolvePerson(value);
+    const matches = answerIndex.get(normalized) || [];
+    if (matches.length > 1) {
+      els.feedback.textContent = "有多位文人用过这个字号，请输入完整姓名。";
+      els.input.select();
+      return;
+    }
+    const guessedPerson = matches[0];
     if (gameMode === "attribute" && !guessedPerson) {
       els.feedback.textContent = "人物库中没有这个名字，请从列表中选择。";
       els.input.focus();
       return;
     }
-    const identity = guessedPerson ? guessedPerson.id : normalized;
-    if (guessKeys.includes(identity)) {
+    const identity = guessedPerson || normalized;
+    if (guessKeys.has(identity)) {
       els.feedback.textContent = "这位已经猜过了，换一个试试。";
       playTone("tap");
       return;
@@ -634,9 +626,8 @@
 
     attemptCount += 1;
     els.guessUseCount.textContent = attemptCount;
-    if (acceptedAnswers(currentPerson).includes(normalized)) {
+    if (guessedPerson === currentPerson) {
       updateDifficultyBadge();
-      renderHistory();
       finishRound(true);
       return;
     }
@@ -675,9 +666,9 @@
     els.resultName.textContent = currentPerson.name;
     els.resultAlias.textContent = currentPerson.aliasLine.replaceAll(" · ", "，");
     els.resultMeta.textContent = `${displayEra(currentPerson)}　难度 ${difficulty}`;
-    els.resultSummary.textContent = displayTitle(currentPerson.summary);
+    setLiteraryText(els.resultSummary, currentPerson.summary);
     els.resultAuxLabel.textContent = gameMode === "attribute" ? "对比人物" : "追加线索";
-    els.usedClues.textContent = gameMode === "attribute" ? comparisons.length : hintUseCount;
+    els.usedClues.textContent = gameMode === "attribute" ? guessKeys.size : hintUseCount;
     els.usedGuesses.textContent = attemptCount;
     els.resultSources.innerHTML = "";
     (currentPerson.sources || []).forEach(([label, url]) => {
@@ -685,7 +676,7 @@
       link.href = url;
       link.target = "_blank";
       link.rel = "noreferrer";
-      link.textContent = displayTitle(label);
+      setLiteraryText(link, label);
       els.resultSources.appendChild(link);
     });
 

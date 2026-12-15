@@ -55,3 +55,19 @@ test("人物库覆盖八级线索、有效属性和按需典故", () => {
   assert.ok(people.length >= 172);
   assert.deepEqual(errors, []);
 });
+
+test("题名保留间隔号，引用他人的文章时标明出处", () => {
+  const byName = new Map(people.map(person => [person.name, person]));
+  const su = byName.get("苏轼");
+  assert.ok(su.clues.some(clue => clue.text.includes("《念奴娇·赤壁怀古》")));
+  assert.match(su.summary, /《念奴娇·赤壁怀古》/);
+  assert.equal(byName.get("徐干").difficultyHintSource, "曹丕《典论·论文》");
+  assert.equal(byName.get("应玚").difficultyHintSource, "曹丕《与吴质书》");
+  for (const person of people) {
+    if (person.difficulty < 2) continue;
+    assert.ok(!person.difficultyHintSource.includes(person.name), person.name + " 的出处直接给出了答案");
+    if (person.difficultyHintKind === "quotation") {
+      assert.match(person.difficultyHintSource, /《[^》]+》/, person.name + " 的诗句缺少篇名");
+    }
+  }
+});

@@ -74,7 +74,8 @@ test("静态服务只提供页面所需文件，答案和内部资料留在服�
     assert.equal((await fetch(url + "/" + src, { method: "HEAD" })).status, 200);
   }
   assert.doesNotMatch(page, /以人试人|属性对照已更新|不读人物提示|每个属性标签独立判定|每个标签单独判定/);
-  assert.doesNotMatch(page, /[·•‧・…⋅∙●○]|请君落笔|阅笺|见字如晤|循表识人/);
+  const interfaceText = page.replace(/《[^《》<>]+》/g, "");
+  assert.doesNotMatch(interfaceText, /[·•‧・…⋅∙●○]|请君落笔|阅笺|见字如晤|循表识人/);
   const { guest, game } = await pair(4);
   assert.equal(game.lines.length, 14);
   assert.doesNotMatch(game.title, /[·•‧・…⋅∙●○]/);
